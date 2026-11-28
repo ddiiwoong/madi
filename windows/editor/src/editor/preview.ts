@@ -5,6 +5,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { syntaxTree } from "@codemirror/language";
 import { caretLines, previewMarks, taskToggle, type AlertKind } from "../core/marks.ts";
 import { blockEnv } from "./blocks.ts";
+import { holdChanged } from "../core/reveal.ts";
 
 const bulletGlyphs = ["●", "○", "■"];
 
@@ -133,6 +134,7 @@ export const livePreview = ViewPlugin.fromClass(
     update(update: ViewUpdate) {
       if (
         update.docChanged || update.viewportChanged || update.selectionSet
+        || update.transactions.some((tr) => holdChanged(tr.effects))
         || syntaxTree(update.startState) !== syntaxTree(update.state)
         || update.startState.facet(blockEnv) !== update.state.facet(blockEnv)
       ) {

@@ -188,7 +188,14 @@ class Converter {
       const inner = styled(head!, tagOf(head!), context);
       const blocks = [...this.blocks(head!, inner), ...nested.map((list) => this.list(list, tagOf(list) === "ol", context))]
         .filter((block) => block !== "");
-      return listItem(ordered ? `${start + index}.` : "-", taskOf(head!), blocks);
+      let task = taskOf(head!);
+      // 상자 글자로 그린 할 일(☐ · ☑ · ☒ — 마디가 복사할 때 쓰는 꼴, Word의 글머리 기호) — 글자를 떼고 할 일로.
+      const glyph = task === "" ? /^([☐☑☒])\s+/.exec(blocks[0] ?? "") : null;
+      if (glyph) {
+        task = glyph[1] === "☐" ? "[ ] " : "[x] ";
+        blocks[0] = blocks[0]!.slice(glyph[0].length);
+      }
+      return listItem(ordered ? `${start + index}.` : "-", task, blocks);
     }).join("\n");
   }
 
@@ -804,7 +811,7 @@ function image(node: PasteNode): string | null {
 
 function alignOf(cell: PasteNode): string {
   const align = (attr(cell, "align") ?? cssOf(cell).get("text-align") ?? "").toLowerCase();
-  return align === "center" ? ":---:" : align === "right" ? "---:" : "---";
+  return align === "center" ? ":---:" : align === "right" ? "---:" : align === "left" ? ":---" : "---";
 }
 
 function clamp(value: string | null, max: number): number {

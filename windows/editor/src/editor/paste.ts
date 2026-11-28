@@ -11,6 +11,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { htmlToMarkdown, placePasted } from "../core/richpaste.ts";
 import { frontMatterSpan } from "../core/blocks.ts";
 import { normalizeLineBreaks } from "../core/lines.ts";
+import { madiCopyMarker } from "../core/copyhtml.ts";
 
 const codeNodes = new Set(["FencedCode", "CodeBlock", "InlineCode", "HTMLBlock", "CommentBlock"]);
 
@@ -63,6 +64,8 @@ export function richPaste(isMarkdown: () => boolean): Extension {
       }
       const html = event.clipboardData?.getData("text/html") ?? "";
       if (html === "" || !isMarkdown() || view.state.readOnly) return false;
+      // 마디에서 복사한 것 — 함께 둔 마크다운 글이 원본이다(HTML을 다시 마크다운으로 옮기면 쓴 그대로가 아닐 수 있다).
+      if (html.includes(madiCopyMarker) && (event.clipboardData?.getData("text/plain") ?? "") !== "") return false;
       const where = placeOf(view.state);
       if (where === "code") return false;
       // DOMParser의 문서는 그리지 않는 문서다 — 스크립트가 돌지 않고 그림도 받지 않는다.

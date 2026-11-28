@@ -29,6 +29,8 @@ import { FormatBar } from "./editor/formatbar.ts";
 import { CodeCopyButton } from "./editor/codecopy.ts";
 import { AltTap, menuForAltKey } from "./core/menukeys.ts";
 import { richPaste } from "./editor/paste.ts";
+import { holdRevealWhilePressing, isHeld } from "./editor/press.ts";
+import { richCopy } from "./editor/copy.ts";
 import { cssVariables } from "./core/settings.ts";
 
 declare global {
@@ -219,6 +221,10 @@ function baseExtensions() {
     EditorView.clipboardInputFilter.of((text, state) => normalizeLineBreaks(text, state.lineBreak)),
     // 서식 있는 글(Word · 웹 페이지 …)은 마크다운으로 — 마크다운 문서에서만.
     richPaste(() => mode.kind === "markdown"),
+    // 복사하면 마크다운 글과 함께 그 서식의 HTML도 — Word · 메일 · 서식을 켠 메모장이 서식으로 받는다(`editor/copy.ts`).
+    richCopy(() => mode.kind === "markdown"),
+    // 글자를 누르면 캐럿이 그 자리에 — 누르는 동안 펼치지 않고, 조금 움직인 것은 끌기로 보지 않는다(`editor/press.ts`).
+    holdRevealWhilePressing(),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         const byUser = update.transactions.some((tr) => tr.docChanged && !tr.annotation(fromDisk));
@@ -951,6 +957,26 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
     case "focus":
       view.focus();
       break;
+    case "charBox": {
+      // 그 글자가 보이게 굴린 뒤 그려진 자리 — 숨긴 표식 사이에 있어도 그 글자의 화면 자리다.
+      const doc = view.state.sliceDoc();
+      const at = doc.indexOf(message.text);
+      if (at < 0) {
+        post({ type: "box", found: false, x: 0, y: 0, pos: -1 });
+        break;
+      }
+      const pos = at + message.index;
+      view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const left = view.coordsAtPos(pos, 1);
+      const right = view.coordsAtPos(pos + 1, -1);
+      if (!left || !right) {
+        post({ type: "box", found: false, x: 0, y: 0, pos });
+        break;
+      }
+      post({ type: "box", found: true, x: (left.left + right.right) / 2, y: (left.top + left.bottom) / 2, pos });
+      break;
+    }
     case "codeCopyPress":
       document.querySelector<HTMLElement>("#codecopy:not([hidden])")
         ?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
@@ -981,6 +1007,7 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         },
         fontSize: getComputedStyle(view.scrollDOM).fontSize,
         caretLine: view.state.doc.lineAt(view.state.selection.main.head).number,
+        selection: { from: view.state.selection.main.from, to: view.state.selection.main.to, held: isHeld(view) },
         output: outputting,
         renderedLines: view.contentDOM.querySelectorAll(".cm-line").length,
         // 코드 블록의 문법 색 — 첫 `let`(확인 문서의 Swift)의 색. 칠하지 않았으면 본문 색이거나 없다.

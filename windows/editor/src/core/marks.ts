@@ -7,6 +7,7 @@
 import type { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { frontMatterSpan } from "./blocks.ts";
+import { revealedSelection } from "./reveal.ts";
 
 export type InlineStyle = "strong" | "emphasis" | "strike" | "code" | "link" | "done";
 export type AlertKind = "note" | "tip" | "important" | "warning" | "caution";
@@ -44,10 +45,10 @@ export interface Range {
   to: number;
 }
 
-/** 선택이 닿은 줄의 번호들(1부터) — 그 줄들은 원문 그대로. */
+/** 선택이 닿은 줄의 번호들(1부터) — 그 줄들은 원문 그대로. 마우스를 누르는 동안은 누르기 전의 선택(`core/reveal.ts`). */
 export function caretLines(state: EditorState): Set<number> {
   const lines = new Set<number>();
-  for (const range of state.selection.ranges) {
+  for (const range of revealedSelection(state).ranges) {
     const first = state.doc.lineAt(range.from).number;
     const last = state.doc.lineAt(range.to).number;
     for (let line = first; line <= last; line++) lines.add(line);
