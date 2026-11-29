@@ -322,9 +322,12 @@ class ImageWidget extends WidgetType {
 
 // MARK: 장식
 
-/** 선택이 그 블록에 닿았는가 — 닿으면 원문. 마우스를 누르는 동안은 누르기 전의 선택(`core/reveal.ts`). */
+/**
+ * 캐럿이 그 블록 안인가 — 그러면 원문. 고른 것은 움직이는 끝(head)이 블록 안일 때만: 블록을 가로질러 고른 것은 그림 그대로(보는 것), 표의
+ * 원문 안에서 Shift+화살표로 고르는 것은 원문 그대로(그림이 되면 캐럿이 갈 곳이 없다). 마우스를 누르는 동안은 누르기 전의 선택(`core/reveal.ts`).
+ */
 function touches(state: EditorState, block: RenderedBlock): boolean {
-  return revealedSelection(state).ranges.some((range) => range.from <= block.to && range.to >= block.from);
+  return revealedSelection(state).ranges.some((range) => range.head >= block.from && range.head <= block.to);
 }
 
 function widgetFor(block: RenderedBlock, env: BlockEnv, collapsed: boolean): WidgetType {

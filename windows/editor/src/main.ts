@@ -220,8 +220,8 @@ function baseExtensions() {
     EditorView.clipboardInputFilter.of((text, state) => normalizeLineBreaks(text, state.lineBreak)),
     // 서식 있는 글(Word · 웹 페이지 …)은 마크다운으로 — 마크다운 문서에서만.
     richPaste(() => mode.kind === "markdown"),
-    // 복사하면 마크다운 글과 함께 그 서식의 HTML도 — Word · 메일 · 서식을 켠 메모장이 서식으로 받는다(`editor/copy.ts`).
-    richCopy(() => mode.kind === "markdown"),
+    // 라이브 프리뷰에서 복사하면 보이는 대로 — 보이는 글과 그 서식의 HTML. 원본 보기에서는 쓴 그대로(`editor/copy.ts`).
+    richCopy(() => !mode.source),
     // 글자를 누르면 캐럿이 그 자리에 — 누르는 동안 펼치지 않고, 조금 움직인 것은 끌기로 보지 않는다(`editor/press.ts`).
     holdRevealWhilePressing(),
     EditorView.updateListener.of((update) => {
@@ -1007,6 +1007,7 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         fontSize: getComputedStyle(view.scrollDOM).fontSize,
         caretLine: view.state.doc.lineAt(view.state.selection.main.head).number,
         selection: { from: view.state.selection.main.from, to: view.state.selection.main.to, held: isHeld(view) },
+        firstLine: view.contentDOM.querySelector(".cm-line")?.textContent ?? "",
         output: outputting,
         renderedLines: view.contentDOM.querySelectorAll(".cm-line").length,
         // 코드 블록의 문법 색 — 첫 `let`(확인 문서의 Swift)의 색. 칠하지 않았으면 본문 색이거나 없다.

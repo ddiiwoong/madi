@@ -45,10 +45,15 @@ export interface Range {
   to: number;
 }
 
-/** 선택이 닿은 줄의 번호들(1부터) — 그 줄들은 원문 그대로. 마우스를 누르는 동안은 누르기 전의 선택(`core/reveal.ts`). */
+/**
+ * 캐럿이 있는 줄의 번호들(1부터) — 그 줄들은 원문 그대로(고칠 수 있게). **글을 고른 것은 펼치지 않는다** — 고르는 것은 보는 것이다: 고른 글은
+ * 꾸민 모습 그대로 보이고, 복사하면 보이는 글이 간다(사용자 — "뷰어모드에서는 그냥 실제 문자만 보이면서, 문자만 복사되게"). 마우스를 누르는
+ * 동안은 누르기 전의 선택(`core/reveal.ts`).
+ */
 export function caretLines(state: EditorState): Set<number> {
   const lines = new Set<number>();
   for (const range of revealedSelection(state).ranges) {
+    if (!range.empty) continue;
     const first = state.doc.lineAt(range.from).number;
     const last = state.doc.lineAt(range.to).number;
     for (let line = first; line <= last; line++) lines.add(line);

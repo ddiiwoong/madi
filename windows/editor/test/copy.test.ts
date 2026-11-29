@@ -2,19 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { codeToHtml, madiCopyMarker, markdownToHtml } from "../src/core/copyhtml.ts";
+import { codeToHtml, markdownToHtml, rangesToHtml } from "../src/core/copyhtml.ts";
+import { visibleText } from "../src/core/copytext.ts";
 import { htmlToMarkdown } from "../src/core/richpaste.ts";
 import { copiedContent } from "../src/editor/copy.ts";
 import { parseHtml } from "./html.ts";
 import { fullyParsed } from "./parsed.ts";
 
-/** 감싼 `<div data-madi-copy>`를 뗀 몸통. */
-function body(markdownText: string): string {
-  const html = markdownToHtml(markdownText);
-  const open = `<div ${madiCopyMarker}="1">`;
-  assert.ok(html.startsWith(open) && html.endsWith("</div>"), html);
-  return html.slice(open.length, -"</div>".length);
-}
+const body = (markdownText: string) => markdownToHtml(markdownText);
 
 const mono = "font-family:Consolas,'Cascadia Mono','D2Coding',monospace";
 const cell = "border:1px solid #c8c8c8;padding:4px 8px";
@@ -43,7 +38,7 @@ test("서식 복사 — 코드 블록: 언어 · 인용 안 · 목록 안 · 들
   assert.equal(body("> ```\n> 인용 안\n>   들여씀\n> ```"), `<blockquote><pre style="${mono}"><code>인용 안\n  들여씀</code></pre></blockquote>`);
   assert.equal(body("- 목록\n  ```sh\n  ls\n    -la\n  ```"), `<ul><li>목록<pre style="${mono}"><code class="language-sh">ls\n  -la</code></pre></li></ul>`);
   assert.equal(body("    들여 쓴\n      코드"), `<pre style="${mono}"><code>들여 쓴\n  코드</code></pre>`);
-  assert.equal(codeToHtml("a < b\r\nc"), `<div ${madiCopyMarker}="1"><pre style="${mono}"><code>a &lt; b\nc</code></pre></div>`);
+  assert.equal(codeToHtml("a < b\r\nc"), `<pre style="${mono}"><code>a &lt; b\nc</code></pre>`);
 });
 
 test("서식 복사 — 표: 머리 · 맞춤 · 빈 칸 · 칸 안의 서식과 `\\|`", () => {
@@ -113,21 +108,73 @@ function stateOf(doc: string, from: number, to = from): EditorState {
   }));
 }
 
-test("서식 복사 — 클립보드에 둘 것: 고른 글은 마크다운 그대로, 코드 블록 안이면 고정폭 한 덩이, 고른 것이 없으면 CodeMirror에 맡긴다", () => {
+test("보이는 대로 복사 — 클립보드에 둘 것: 보이는 글(숨긴 표식 없이)과 HTML, 코드 블록 안이면 고정폭 한 덩이, 고른 것이 없으면 CodeMirror에", () => {
   const doc = "앞 **굵게** 뒤\n\n```py\nprint(\"**굵게 아님**\")\n```\n";
   const bold = doc.indexOf("**굵게**");
-  assert.deepEqual(copiedContent(stateOf(doc, bold, bold + 6)), { text: "**굵게**", html: `<div ${madiCopyMarker}="1"><p><strong>굵게</strong></p></div>` });
+  assert.deepEqual(copiedContent(stateOf(doc, bold, bold + 6)), { text: "굵게", html: "<p><strong>굵게</strong></p>" });
+  // 표식 안쪽만 골라도(화면에서 글자만 끌면 그렇다) 굵게다.
+  assert.deepEqual(copiedContent(stateOf(doc, bold + 2, bold + 4)), { text: "굵게", html: "<p><strong>굵게</strong></p>" });
   const inCode = doc.indexOf("print");
   const content = copiedContent(stateOf(doc, inCode, inCode + "print(\"**굵게 아님**\")".length));
   assert.equal(content?.text, "print(\"**굵게 아님**\")");
   assert.equal(content?.html, codeToHtml("print(\"**굵게 아님**\")"));
-  // 펜스 줄까지 고르면 코드 블록 째 — 마크다운으로 읽는다.
-  assert.match(copiedContent(stateOf(doc, doc.indexOf("```py"), doc.length))!.html, /<pre style="[^"]*"><code class="language-py">/);
+  // 펜스 줄까지 고르면 코드 블록 째 — 글에서 울타리 줄은 빠지고, HTML은 코드 블록.
+  const whole = copiedContent(stateOf(doc, doc.indexOf("```py"), doc.length))!;
+  assert.equal(whole.text, "print(\"**굵게 아님**\")\n");
+  assert.match(whole.html, /^<pre style="[^"]*"><code class="language-py">print\(&quot;\*\*굵게 아님\*\*&quot;\)<\/code><\/pre>$/);
   assert.equal(copiedContent(stateOf(doc, 3)), null);
-  // 여러 곳을 골랐으면 문서의 줄 끝으로 잇는다.
+  // 여러 곳을 골랐으면 줄 끝으로 잇는다 — 줄 끝은 문서의 것.
   const multi = fullyParsed(EditorState.create({
-    doc: "가\n나\n다", selection: EditorSelection.create([EditorSelection.range(0, 1), EditorSelection.range(4, 5)]),
-    extensions: [markdown({ base: markdownLanguage }), EditorState.allowMultipleSelections.of(true)],
+    doc: "가\r\n**나**\r\n다", selection: EditorSelection.create([EditorSelection.range(0, 1), EditorSelection.range(2, 7)]),
+    extensions: [markdown({ base: markdownLanguage }), EditorState.allowMultipleSelections.of(true), EditorState.lineSeparator.of("\r\n")],
   }));
-  assert.equal(copiedContent(multi)?.text, "가\n다");
+  assert.deepEqual(copiedContent(multi), { text: "가\r\n나", html: "<p>가</p><p><strong>나</strong></p>" });
+});
+
+/** 문서 전체가 고른 자리일 때 보이는 글. */
+const visible = (doc: string) => visibleText(stateOf(doc, 0, doc.length), 0, doc.length);
+
+test("보이는 글 — 제목 · 굵게 · 기울임 · 취소선 · 코드 · 링크 · 인용의 표식은 빠지고 글만", () => {
+  assert.equal(visible("# 제목 하나\n\n## 둘 ##\n\n앞 **굵게** *기울* ~~취소~~ `코드` [링크](https://a.kr \"t\") <https://b.kr> 끝\n\n> 인용 **굵게**\n> 둘째"),
+    "제목 하나\n\n둘\n\n앞 굵게 기울 취소 코드 링크 https://b.kr 끝\n\n인용 굵게\n둘째");
+  // 이스케이프의 `\`, 줄바꿈 표시(끝의 두 칸 · `\`), 글자 참조.
+  assert.equal(visible("별 \\* 하나  \n둘째\\\n셋째 &amp; &#44032; &copy"), "별 * 하나\n둘째\n셋째 & 가 &copy");
+});
+
+test("보이는 글 — 목록은 • · 번호 그대로, 할 일은 ☐ · ☑, 알림은 제목, 구분선은 빈 줄", () => {
+  assert.equal(visible("- 하나\n  - 둘\n- [x] 됨\n- [ ] 안 됨\n\n3. 셋\n4. 넷"), "• 하나\n  • 둘\n☑ 됨\n☐ 안 됨\n\n3. 셋\n4. 넷");
+  assert.equal(visible("> [!WARNING]\n> 조심\n\n---\n\n끝"), "Warning\n조심\n\n\n\n끝");
+});
+
+test("보이는 글 — 코드 블록은 울타리 줄 없이 코드만, 표는 탭과 줄, 그림은 설명 글, 수식 · 다이어그램은 원문, 앞머리는 없다", () => {
+  assert.equal(visible("앞\n\n```js\nlet a = `b` ** 2\n```\n\n뒤"), "앞\n\nlet a = `b` ** 2\n\n뒤");
+  assert.equal(visible("| 이름 | **수** |\n| :--- | ---: |\n| a \\| b | 1 |\n\n끝"), "이름\t수\na | b\t1\n\n끝");
+  assert.equal(visible("![고양이](a.png)\n\n글 안 ![작은](b.png) 그림"), "고양이\n\n글 안 작은 그림");
+  assert.equal(visible("$$\nx^2\n$$\n\n```mermaid\ngraph TD; A-->B\n```"), "x^2\n\ngraph TD; A-->B");
+  assert.equal(visible("---\ntitle: 글\n---\n본문 **굵게**"), "본문 굵게");
+});
+
+test("보이는 글 · HTML — 고른 자리가 서식 · 표 · 목록의 한가운데서 시작하고 끝나도", () => {
+  const doc = "# 큰 제목\n\n앞 글자 **굵은 글자** 그리고 *기울임* 끝\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n\n- 하나\n- [x] 둘";
+  const state = stateOf(doc, 0);
+  const part = (from: number, to: number) => ({ text: visibleText(state, from, to), html: rangesToHtml(doc, [{ from, to }]) });
+  // "글자 그리고 *기울" — 굵게의 가운데에서 기울임의 가운데까지.
+  const from = doc.indexOf("글자**") ;
+  const to = doc.indexOf("임*");
+  assert.deepEqual(part(from, to), { text: "글자 그리고 기울", html: "<p><strong>글자</strong> 그리고 <em>기울</em></p>" });
+  // 제목의 표식만 건드린 자리 · 제목 글의 가운데.
+  assert.deepEqual(part(0, 2), { text: "", html: "" });
+  assert.deepEqual(part(2, 4), { text: "큰 ", html: "<h1>큰</h1>" });
+  // 표의 둘째 행 가운데부터 — 걸친 줄만, 머리는 없이. 고르지 않은 칸은 빈 칸(열이 어긋나지 않게).
+  const row = doc.indexOf("| 2 |");
+  assert.deepEqual(part(row, doc.indexOf("| 4 |") + 3), {
+    text: "\t2\n3\t4",
+    html: "<table style=\"border-collapse:collapse\"><tbody><tr><td style=\"border:1px solid #c8c8c8;padding:4px 8px\"></td>"
+      + "<td style=\"border:1px solid #c8c8c8;padding:4px 8px\">2</td></tr><tr><td style=\"border:1px solid #c8c8c8;padding:4px 8px\">3</td>"
+      + "<td style=\"border:1px solid #c8c8c8;padding:4px 8px\">4</td></tr></tbody></table>",
+  });
+  // 목록의 둘째 항목 글만 — 상자는 고르지 않았다.
+  const task = doc.indexOf("둘");
+  assert.deepEqual(part(task, doc.length), { text: "둘", html: "<ul><li>둘</li></ul>" });
+  assert.deepEqual(part(task - 4, doc.length), { text: "☑ 둘", html: "<ul><li>☑ 둘</li></ul>" });
 });

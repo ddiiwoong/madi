@@ -1,13 +1,16 @@
-// 복사 · 잘라내기 — 마크다운 글(`text/plain`)과 함께 그 서식의 HTML(`text/html`)을 클립보드에 둔다(`core/copyhtml.ts`). HTML을 받는 앱은
-// 서식으로, 글만 받는 앱(옛 메모장 · 터미널)은 전처럼 마크다운 글로 받는다.
+// 복사 · 잘라내기 — 라이브 프리뷰에서는 **보이는 대로**: 보이는 글(`text/plain`, 숨긴 `**` · `#` · `` ` `` 없이 — `core/copytext.ts`)과 그 서식의
+// HTML(`text/html` — `core/copyhtml.ts`)을 함께 둔다. 원본 보기에서는 쓴 그대로(마크다운 글만) — CodeMirror가 하던 대로(사용자 — "편집모드에서만
+// 복사되게 하고 뷰어모드에서는 그냥 실제 문자만 보이면서, 문자만 복사되게"). HTML을 받는 앱은 서식으로, 글만 받는 앱(메모장 · 터미널)은 보이는 글로
+// 받는다. 마디에 다시 붙이면 HTML을 마크다운으로 옮긴다(`editor/paste.ts`) — 굵게는 다시 `**`가 된다.
 //
-// CodeMirror의 복사는 `text/plain`만 둔다 — 그 앞에서 받아 둘 다 두고 CodeMirror의 것은 건너뛴다(그것이 클립보드를 비우고 다시 쓰므로 뒤에
-// 보탤 수 없다). 고른 것이 없을 때(캐럿 줄 통째 복사)는 CodeMirror에 맡긴다. 마크다운이 아닌 파일(.txt · .log)도.
+// CodeMirror의 복사는 `text/plain`(마크다운)만 둔다 — 그 앞에서 받아 둘 다 두고 CodeMirror의 것은 건너뛴다(그것이 클립보드를 비우고 다시 쓰므로
+// 뒤에 보탤 수 없다). 고른 것이 없을 때(캐럿 줄 통째 복사)는 CodeMirror에 맡긴다.
 
 import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { syntaxTree } from "@codemirror/language";
-import { codeToHtml, markdownToHtml } from "../core/copyhtml.ts";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { codeToHtml, rangesToHtml } from "../core/copyhtml.ts";
+import { visibleText } from "../core/copytext.ts";
 
 const codeNodes = new Set(["FencedCode", "CodeBlock"]);
 
@@ -26,18 +29,30 @@ function insideCode(state: EditorState): boolean {
   });
 }
 
-/** 클립보드에 둘 것 — 고른 글(마크다운)과 HTML. 고른 것이 없으면 null. */
-export function copiedContent(state: EditorState): { text: string; html: string } | null {
-  const ranges = state.selection.ranges.filter((range) => !range.empty);
-  if (ranges.length === 0) return null;
-  const text = ranges.map((range) => state.sliceDoc(range.from, range.to)).join(state.lineBreak);
-  return { text, html: insideCode(state) ? codeToHtml(text) : markdownToHtml(text) };
+/**
+ * 나무가 문서 끝까지 읽힌 상태 — 보이는 대로 내려면 고른 자리의 마크다운을 다 읽어야 한다. CodeMirror는 보이는 데까지만 읽어 두고,
+ * `ensureSyntaxTree`가 더 읽어도 이미 있는 상태의 나무는 그대로라 빈 바꿈으로 새 상태를 만든다(보내지 않는다). 시간 안에 못 읽으면 읽힌 데까지.
+ */
+function parsed(state: EditorState): EditorState {
+  ensureSyntaxTree(state, state.doc.length, 500);
+  return state.update({}).state;
 }
 
-export function richCopy(isMarkdown: () => boolean): Extension {
+/** 클립보드에 둘 것 — 보이는 글과 HTML. 고른 것이 없으면 null. */
+export function copiedContent(current: EditorState): { text: string; html: string } | null {
+  const ranges = current.selection.ranges.filter((range) => !range.empty);
+  if (ranges.length === 0) return null;
+  const state = parsed(current);
+  const text = ranges.map((range) => visibleText(state, range.from, range.to)).join("\n");
+  const html = insideCode(state) ? codeToHtml(text) : rangesToHtml(state.doc.toString(), ranges);
+  return { text: text.replace(/\n/g, current.lineBreak), html };
+}
+
+/** `rendered`가 참일 때(라이브 프리뷰)만 — 원본 보기에서는 CodeMirror가 쓴 그대로 복사한다. */
+export function richCopy(rendered: () => boolean): Extension {
   const write = (event: ClipboardEvent, view: EditorView, cut: boolean): boolean => {
     const data = event.clipboardData;
-    if (!data || !isMarkdown()) return false;
+    if (!data || !rendered()) return false;
     const content = copiedContent(view.state);
     if (!content) return false;
     event.preventDefault();
