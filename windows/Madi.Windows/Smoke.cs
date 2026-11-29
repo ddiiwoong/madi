@@ -192,6 +192,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
     private static int Number(JsonElement message, string name) =>
         Child(message, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var number) ? number : -1;
 
+    private static double Real(JsonElement message, string name) =>
+        Child(message, name) is { ValueKind: JsonValueKind.Number } value ? value.GetDouble() : double.NaN;
+
     private static JsonElement Child(JsonElement message, string name) =>
         message.ValueKind == JsonValueKind.Object && message.TryGetProperty(name, out var value) ? value : default;
 
@@ -438,6 +441,106 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             var fromClipboard = await TextAfterChange(typed);
             Check("서식 붙여넣기 — 진짜 클립보드(Word의 HTML Format)에서 Ctrl+V도 마크다운으로",
                 fromClipboard == typed + "**워드**에서 *복사*", new { fromClipboard, typed = typed.Length });
+        });
+
+        // 2¾. 글자 누르기 · 서식 복사 — 진짜 마우스(개발자 도구 프로토콜의 Input.dispatchMouseEvent)로 숨긴 표식 옆 글자를 누르고 1px 움직였다
+        //     떼면 캐럿(고른 글 없음)이 그 글자 옆에, 두 번 누르면 그 낱말. 고친 앞에는 누르자마자 표식이 드러나 글이 밀려 `* 그`처럼 몇 글자가
+        //     골라졌다(사용자 — "글자 클릭을 하면 커서가 이동되는게 아니라 글자가 선택이 되는데"). 복사(Ctrl+V가 아니라 Copy 명령)하면 Windows
+        //     클립보드에 마크다운 글과 "HTML Format"이 함께 있고, 마디에 다시 붙이면 HTML이 아니라 마크다운 글이 들어간다.
+        await Scenario("누르기 · 서식 복사", async () =>
+        {
+            var path = Path.Combine(directory, "click.md");
+            const string text = "앞 글자 **굵은 글자** 그리고 *기울임* 끝\n\n마지막 줄\n";
+            await File.WriteAllBytesAsync(path, Utf8(text));
+            await window.LoadFileAsync(path);
+            async Task<JsonElement> Digest()
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "digest" });
+                return await WaitFor("digest");
+            }
+            Task Mouse(string kind, double x, double y, int clicks, int buttons) =>
+                window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                {
+                    type = kind, x, y, button = "left", buttons, clickCount = clicks,
+                }));
+            window.Activate();
+            await window.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}");
+            window.Post(new { type = "smoke", action = "focus" });
+            window.Post(new { type = "smoke", action = "caret", at = text.Length - 1 }); // 마지막 줄 — 첫 문단은 표식이 숨은 채
+            await Task.Delay(300);
+            Drain();
+            window.Post(new { type = "smoke", action = "charBox", text = "그리고", index = 1 }); // '리' — 앞에 숨은 `**`가 있다
+            var box = await WaitFor("box");
+            var (x, y) = (Real(box, "x"), Real(box, "y"));
+            var word = text.IndexOf("그리고", StringComparison.Ordinal);
+
+            await Mouse("mousePressed", x, y, 1, 1);
+            await Task.Delay(60);
+            await Mouse("mouseMoved", x + 1, y, 0, 1);
+            await Task.Delay(60);
+            await Mouse("mouseReleased", x + 1, y, 1, 0);
+            await Task.Delay(300);
+            var clicked = Child(await Digest(), "selection");
+            var (from, to) = (Number(clicked, "from"), Number(clicked, "to"));
+            Check("누르기 — 글자를 누르면(손이 1px 떨려도) 고른 글 없이 캐럿이 그 글자 옆에, 떼면 묶음이 풀린다",
+                Flag(box, "found") && from == to && from >= word + 1 && from <= word + 2 && !Flag(clicked, "held"),
+                new { box = $"{x:0.#},{y:0.#}", from, to, word, held = Flag(clicked, "held") });
+
+            window.Post(new { type = "smoke", action = "caret", at = text.Length - 1 });
+            await Task.Delay(300);
+            foreach (var clicks in new[] { 1, 2 })
+            {
+                await Mouse("mousePressed", x, y, clicks, 1);
+                await Task.Delay(40);
+                await Mouse("mouseReleased", x, y, clicks, 0);
+                await Task.Delay(clicks == 1 ? 120 : 300);
+            }
+            var doubled = Child(await Digest(), "selection");
+            Check("누르기 — 두 번 누르면 보이던 그 낱말(`그리고`)을 고른다",
+                Number(doubled, "from") == word && Number(doubled, "to") == word + "그리고".Length, doubled);
+
+            // 서식 복사 — 첫 문단을 골라 Copy 명령. 클립보드를 미리 비워 두고(다른 시나리오의 것과 섞이지 않게) 들어온 것을 읽는다.
+            Clipboard.SetText("복사 전");
+            var paragraph = text.IndexOf("\n", StringComparison.Ordinal);
+            window.Post(new { type = "smoke", action = "select", from = 0, to = paragraph });
+            window.Post(new { type = "smoke", action = "focus" });
+            await Task.Delay(300);
+            string Key(string kind, string command) => JsonSerializer.Serialize(kind == "keyDown"
+                ? new { type = kind, modifiers = 2, key = command == "Copy" ? "c" : "v", code = command == "Copy" ? "KeyC" : "KeyV",
+                    windowsVirtualKeyCode = command == "Copy" ? 67 : 86, commands = new[] { command } }
+                : (object)new { type = kind, modifiers = 2, key = command == "Copy" ? "c" : "v", code = command == "Copy" ? "KeyC" : "KeyV",
+                    windowsVirtualKeyCode = command == "Copy" ? 67 : 86 });
+            await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyDown", "Copy"));
+            await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyUp", "Copy"));
+            string? plain = null;
+            string? html = null;
+            for (var tries = 0; tries < 30 && (plain is null or "복사 전" || html is null); tries++)
+            {
+                await Task.Delay(100);
+                plain = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+                html = Clipboard.GetData(DataFormats.Html) as string;
+            }
+            Check("서식 복사 — 클립보드에 마크다운 글과 HTML Format(굵게 · 기울임이 서식으로)이 함께",
+                plain?.Replace("\r\n", "\n") == text[..paragraph] && html is not null
+                && html.Contains("<strong>굵은 글자</strong>", StringComparison.Ordinal) && html.Contains("<em>기울임</em>", StringComparison.Ordinal)
+                && html.Contains("data-madi-copy", StringComparison.Ordinal),
+                new { plain, html = html?.Length > 600 ? html[..600] : html });
+
+            // 다시 마디에 — 마지막 줄 끝에 붙이면 HTML을 옮긴 것이 아니라 마크다운 글 그대로.
+            var before = Field(await Digest(), "text") ?? "";
+            window.Post(new { type = "smoke", action = "caret", at = text.Length - 1 });
+            await Task.Delay(200);
+            await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyDown", "Paste"));
+            await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyUp", "Paste"));
+            var after = before;
+            for (var tries = 0; tries < 30 && after == before; tries++)
+            {
+                await Task.Delay(100);
+                after = Field(await Digest(), "text") ?? "";
+            }
+            Check("서식 복사 — 마디에 다시 붙이면 마크다운 글 그대로(HTML을 옮기지 않는다)",
+                after == before.Insert(text.Length - 1, text[..paragraph]), new { after });
         });
 
         // 3. 로그 — 따라 보기, 끝에 붙는 줄, 둘로 나눠 쓴 한 글자
