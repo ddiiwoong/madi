@@ -10,6 +10,7 @@ import type { LineSeparator } from "../core/lines.ts";
 import { livePreview } from "./preview.ts";
 import { blockEnv, renderedBlockField, type BlockEnv } from "./blocks.ts";
 import { codeLanguageFor } from "./codelang.ts";
+import { sourceCodeFont } from "./sourcecode.ts";
 
 export interface Mode {
   kind: FileKind;
@@ -48,11 +49,13 @@ function parts(mode: Mode) {
     separator: EditorState.lineSeparator.of(mode.separator),
     // 코드 블록 안은 그 언어로 다시 읽는다(문법 색 — 꾸러미는 처음 보일 때 싣는다).
     language: usesMarkdown ? markdown({ base: markdownLanguage, codeLanguages: codeLanguageFor }) : [],
-    // 블록 그림(표 · 다이어그램 · 수식 · 그림 · 앞머리)도 라이브 프리뷰의 일이다 — 원본 보기에서는 쓴 그대로.
-    preview: mode.source ? [] : [livePreview, renderedBlockField],
+    // 블록 그림(표 · 다이어그램 · 수식 · 그림 · 앞머리)도 라이브 프리뷰의 일이다 — 원본 보기에서는 쓴 그대로. 마크다운의 원본 보기는
+    // 본문 글꼴 그대로, 코드 자리만 고정폭(`sourcecode.ts`).
+    preview: mode.source ? (mode.kind === "markdown" ? [sourceCodeFont] : []) : [livePreview, renderedBlockField],
     readOnly: [EditorState.readOnly.of(mode.follow), EditorView.editable.of(!mode.follow)],
     classes: EditorView.editorAttributes.of({
-      class: [mode.source ? "md-source" : "", fitsWindow(mode) ? "md-wide" : "", mode.follow ? "md-follow" : ""]
+      // 글 파일(.txt · .log)의 원본 보기는 고정폭 — 로그는 열이 맞아야 읽힌다. 마크다운의 원본 보기는 본문 글꼴(`md-mono`가 없다).
+      class: [mode.source ? "md-source" : "", fitsWindow(mode) ? "md-wide md-mono" : "", mode.follow ? "md-follow" : ""]
         .filter(Boolean).join(" "),
     }),
   };
@@ -123,7 +126,13 @@ export const look = EditorView.theme({
     { backgroundColor: v("selection") },
   ".cm-placeholder": { color: v("dim") },
   "&.md-wide .cm-content": { padding: "20px 32px 35vh" },
-  "&.md-source .cm-scroller": { fontFamily: v("font-code"), fontSize: `calc(${v("size")} - 1px)` },
+  "&.md-mono .cm-scroller": { fontFamily: v("font-code"), fontSize: `calc(${v("size")} - 1px)` },
+  // 마크다운의 원본 보기 — 본문은 라이브 프리뷰와 같은 글꼴 · 크기 · 줄 높이, 코드만 고정폭. 코드 줄의 높이는 본문 줄과 같은 화소로
+  // (글자가 작아도 줄 간격이 바뀌지 않게).
+  "&.md-source .cm-md-src-code": {
+    fontFamily: v("font-code"), fontSize: `calc(${v("size")} - 1px)`, lineHeight: `calc(${v("size")} * ${v("line-height")})`,
+  },
+  "&.md-source .cm-md-src-icode": { fontFamily: v("font-code"), fontSize: "0.92em" },
   // 제목 — 크게, 자간을 조금 좁혀서. 위 여백이 단락을 나눈다(빈 줄 하나 위에 더).
   ".cm-md-line-h1": { fontSize: "2em", fontWeight: "700", lineHeight: "1.25", letterSpacing: "-0.022em", padding: "0.5em 2px 0.1em" },
   ".cm-md-line-h2": { fontSize: "1.5em", fontWeight: "700", lineHeight: "1.3", letterSpacing: "-0.016em", padding: "0.75em 2px 0.05em" },

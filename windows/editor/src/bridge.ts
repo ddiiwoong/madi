@@ -142,6 +142,8 @@ export type EditorMessage =
       selection: { from: number; to: number; held: boolean };
       /** 그려진 첫 줄의 글 — 고른 줄이 표식을 드러냈는가. */
       firstLine: string;
+      /** 그 줄의 계산된 글꼴 · 높이(CSS px) — 원본 보기와 라이브 프리뷰가 같은가. */
+      firstLineStyle: { font: string; height: number } | null;
       output: boolean;
       /** 지금 DOM에 그려진 줄 — 내보내는 동안은 문서 전체여야 한다. */
       renderedLines: number;
