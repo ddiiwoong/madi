@@ -1,9 +1,9 @@
 // 라이브 프리뷰 — `core/marks.ts`가 뽑은 규칙을 CodeMirror 장식으로 단다. 보이는 구간만 센다.
 
-import type { Range } from "@codemirror/state";
+import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
-import { caretLines, previewMarks, taskToggle, type AlertKind } from "../core/marks.ts";
+import { caretLines, linkTarget, previewMarks, taskToggle, type AlertKind } from "../core/marks.ts";
 import { blockEnv } from "./blocks.ts";
 import { holdChanged } from "../core/reveal.ts";
 
@@ -101,7 +101,10 @@ function decorations(view: EditorView): DecorationSet {
         ranges.push(hidden.range(mark.from, mark.to));
         break;
       case "inline":
-        ranges.push(Decoration.mark({ class: `cm-md-${mark.style}` }).range(mark.from, mark.to));
+        // 링크는 마우스를 올리면 주소와 여는 법을 보인다(Word와 같은 말) — 사용자, "링크 부분은 마우스오버했을때 링크로 인식되게".
+        ranges.push(Decoration.mark(mark.style === "link" && mark.url
+          ? { class: "cm-md-link", attributes: { title: linkTitle(mark.url) } }
+          : { class: `cm-md-${mark.style}` }).range(mark.from, mark.to));
         break;
       case "line":
         ranges.push(Decoration.line({ class: `cm-md-line-${mark.style}` }).range(mark.at));
@@ -146,12 +149,25 @@ export const livePreview = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
+/** 링크에 마우스를 올렸을 때의 말 — 주소와 여는 법. */
+export function linkTitle(url: string): string {
+  return `${url}\nCtrl+클릭하여 링크 열기`;
+}
+
 /** 그 자리의 링크 주소 — Ctrl+클릭이 연다. */
 export function linkAt(view: EditorView, pos: number): string | null {
-  for (let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(view.state).resolveInner(pos, 1); node; node = node.parent) {
+  return linkAtState(view.state, pos);
+}
+
+/** 그 자리의 링크 주소 — `[글](주소)` · `<주소>` · 글 속의 맨 주소(`https://…` · `www.…` · 메일 주소). 정의가 없는 참조 링크는 null. */
+export function linkAtState(state: EditorState, pos: number): string | null {
+  for (let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) {
     if (node.name === "Link" || node.name === "Autolink") {
       const url = node.getChild("URL");
-      return url ? view.state.sliceDoc(url.from, url.to) : null;
+      return url ? state.sliceDoc(url.from, url.to) : null;
+    }
+    if (node.name === "URL" && !["Link", "Autolink", "Image", "LinkReference"].includes(node.parent?.name ?? "")) {
+      return linkTarget(state.sliceDoc(node.from, node.to));
     }
   }
   return null;

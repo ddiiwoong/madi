@@ -577,6 +577,54 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 new { sourceShown, sourcePlain, sourceHtml });
         });
 
+        // 2⅞. 링크 알아보기 — 진짜 마우스를 링크 위에 올리면 주소와 여는 법(title), Ctrl을 누르고 올리면 손 모양. 글 속의 맨 주소도 링크다
+        //     (사용자 — "링크 부분은 마우스오버했을때 링크로 인식되게"). 누르지는 않는다(기본 브라우저가 뜬다).
+        await Scenario("링크 알아보기", async () =>
+        {
+            var path = Path.Combine(directory, "links-hover.md");
+            const string text = "앞 [마디](https://example.com/madi) 와 https://example.org/x 끝\n\n마지막 줄\n";
+            await File.WriteAllBytesAsync(path, Utf8(text));
+            await window.LoadFileAsync(path);
+            window.Activate();
+            window.Post(new { type = "smoke", action = "caret", at = text.Length - 1 });
+            await Task.Delay(300);
+            Task Move(double x, double y, int modifiers) =>
+                window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                {
+                    type = "mouseMoved", x, y, buttons = 0, modifiers,
+                }));
+            async Task<(JsonElement Plain, JsonElement Ctrl)> Hover(string word)
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "charBox", text = word, index = 1 });
+                var box = await WaitFor("box");
+                var (x, y) = (Real(box, "x"), Real(box, "y"));
+                await Move(x, y, 0);
+                await Task.Delay(150);
+                Drain();
+                window.Post(new { type = "smoke", action = "pointAt", x, y });
+                var plain = await WaitFor("point");
+                await Move(x + 1, y, 2); // Ctrl
+                await Task.Delay(150);
+                Drain();
+                window.Post(new { type = "smoke", action = "pointAt", x = x + 1, y });
+                var ctrl = await WaitFor("point");
+                await Move(x, y, 0);
+                return (plain, ctrl);
+            }
+            var (linkPlain, linkCtrl) = await Hover("마디");
+            var (barePlain, bareCtrl) = await Hover("example.org");
+            var (textPlain, textCtrl) = await Hover("마지막");
+            bool Shows(JsonElement point, string url) =>
+                Flag(point, "link") && Field(point, "title") == $"{url}\nCtrl+클릭하여 링크 열기";
+            Check("링크 알아보기 — 링크 · 글 속의 맨 주소에 마우스를 올리면 주소와 여는 법, Ctrl을 누르면 손 모양, 그냥은 글자 커서",
+                Shows(linkPlain, "https://example.com/madi") && Field(linkPlain, "cursor") != "pointer"
+                && Shows(linkCtrl, "https://example.com/madi") && Field(linkCtrl, "cursor") == "pointer" && Flag(linkCtrl, "ctrl")
+                && Shows(barePlain, "https://example.org/x") && Field(bareCtrl, "cursor") == "pointer"
+                && !Flag(textPlain, "link") && Field(textCtrl, "cursor") != "pointer",
+                new { linkPlain, linkCtrl, barePlain, bareCtrl, textPlain, textCtrl });
+        });
+
         // 3. 로그 — 따라 보기, 끝에 붙는 줄, 둘로 나눠 쓴 한 글자
         await Scenario("로그", async () =>
         {

@@ -304,6 +304,13 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("pointerdown", () => altTap.cancel(), true);
 window.addEventListener("blur", () => altTap.cancel());
 
+// Ctrl을 누르고 있는가 — 링크 위의 손 모양(`style.css`의 `body.md-ctrl`). 키로도, 마우스가 움직일 때의 Ctrl로도(창 밖에서 누른 Ctrl).
+const setCtrl = (on: boolean) => document.body.classList.toggle("md-ctrl", on);
+window.addEventListener("keydown", (event) => { if (event.key === "Control") setCtrl(true); }, true);
+window.addEventListener("keyup", (event) => { if (event.key === "Control") setCtrl(false); }, true);
+window.addEventListener("mousemove", (event) => setCtrl(event.ctrlKey), true);
+window.addEventListener("blur", () => setCtrl(false));
+
 // 끌어다 놓은 파일은 연다 — CodeMirror가 글로 넣지 않게 먼저 받는다.
 window.addEventListener("dragover", (event) => {
   if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
@@ -956,6 +963,15 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
     case "focus":
       view.focus();
       break;
+    case "pointAt": {
+      const element = document.elementFromPoint(message.x, message.y);
+      const link = element?.closest<HTMLElement>(".cm-md-link") ?? null;
+      post({
+        type: "point", link: link !== null, title: link?.getAttribute("title") ?? null,
+        cursor: element ? getComputedStyle(element).cursor : "", ctrl: document.body.classList.contains("md-ctrl"),
+      });
+      break;
+    }
     case "charBox": {
       // 그 글자가 보이게 굴린 뒤 그려진 자리 — 숨긴 표식 사이에 있어도 그 글자의 화면 자리다.
       const doc = view.state.sliceDoc();

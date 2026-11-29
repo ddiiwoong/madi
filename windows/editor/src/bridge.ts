@@ -49,7 +49,9 @@ export type HostMessage =
   /** 편집기에 초점 — 개발자 도구 프로토콜로 보낸 키가 편집기에 가게. */
   | { type: "smoke"; action: "focus" }
   /** 글(`text`)의 `index`번째 글자 가운데 — 화면의 자리(CSS px). 개발자 도구 프로토콜로 진짜 마우스를 그 자리에 보낸다. */
-  | { type: "smoke"; action: "charBox"; text: string; index: number };
+  | { type: "smoke"; action: "charBox"; text: string; index: number }
+  /** 그 자리(CSS px)의 요소 — 링크인가, 마우스를 올렸을 때의 말(title), 마우스 모양. */
+  | { type: "smoke"; action: "pointAt"; x: number; y: number };
 
 /** 편집기가 물은 것의 답 — `id`로 짝을 짓는다. */
 export type Reply =
@@ -119,6 +121,8 @@ export type EditorMessage =
   | { type: "outputReady"; id: number; lines: number }
   /** 확인 실행만 — `charBox`의 답. 못 찾으면 `found: false`. */
   | { type: "box"; found: boolean; x: number; y: number; pos: number }
+  /** 확인 실행만 — `pointAt`의 답. */
+  | { type: "point"; link: boolean; title: string | null; cursor: string; ctrl: boolean }
   | { type: "openUrl"; url: string }
   /** 파일을 디스크에서 다시 읽어 `open`으로 보내 달라(띠의 '다시 읽기'). */
   | { type: "reload" }

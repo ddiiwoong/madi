@@ -15,7 +15,7 @@ export function inlineHtml(source: string): string {
   text = escapeHtml(text);
   text = text
     .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, (_, label: string, url: string) =>
-      `<a class="cm-md-link" data-url="${url}">${label}</a>`)
+      `<a class="cm-md-link" data-url="${url}" title="${url}&#10;Ctrl+클릭하여 링크 열기">${label}</a>`)
     .replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, a?: string, b?: string) => `<strong>${a ?? b}</strong>`)
     .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, (_, before: string, inner: string) => `${before}<em>${inner}</em>`)
     .replace(/~~(.+?)~~/g, (_, inner: string) => `<del>${inner}</del>`)
