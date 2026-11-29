@@ -182,6 +182,8 @@ pre.md-block-error {
 .md-chip-more { border: 0; background: none; padding: 0; font: 600 0.9em var(--md-font-body); color: var(--md-link); cursor: pointer; }
 .md-block code { font-family: var(--md-font-code); font-size: 0.88em; background: var(--md-code-background); border-radius: 5px; padding: 0.1em 0.35em; }
 .md-block a[data-url] { color: var(--md-link); text-decoration: underline; text-underline-offset: 3px; }
+/* Ctrl을 누르고 있으면 링크 위에서 손 모양 — 누르면 연다(그냥 누르면 캐럿을 놓는다 — Word와 같다). `body.md-ctrl`은 main.ts가 단다. */
+body.md-ctrl .cm-md-link, body.md-ctrl a[data-url] { cursor: pointer; }
 
 /* MARK: 고르는 칸 — 빠른 열기 · 명령 팔레트 · 글꼴(`src/editor/picker.ts`) */
 #picker {

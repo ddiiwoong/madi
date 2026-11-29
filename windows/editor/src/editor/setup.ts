@@ -147,6 +147,8 @@ export const look = EditorView.theme({
     fontFamily: v("font-code"), fontSize: "0.86em", color: v("code-text"), background: v("code-background"),
     borderRadius: "5px", padding: "0.12em 0.38em",
   },
+  // 마우스를 올리면 밑줄을 진하게 — 링크라는 것이 바로 보이게(주소는 조금 뒤 말풍선으로).
+  ".cm-md-link:hover": { textDecorationColor: v("link") },
   ".cm-md-link": {
     color: v("link"), textDecoration: "underline", textUnderlineOffset: "3px", textDecorationThickness: "1px",
     textDecorationColor: `color-mix(in srgb, ${v("link")} 45%, transparent)`,
