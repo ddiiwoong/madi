@@ -140,6 +140,8 @@ export type EditorMessage =
       caretLine: number;
       /** 주 선택(문서의 자리) · 누른 채인가(`editor/press.ts`). */
       selection: { from: number; to: number; held: boolean };
+      /** 그려진 첫 줄의 글 — 고른 줄이 표식을 드러냈는가. */
+      firstLine: string;
       output: boolean;
       /** 지금 DOM에 그려진 줄 — 내보내는 동안은 문서 전체여야 한다. */
       renderedLines: number;

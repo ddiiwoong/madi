@@ -445,8 +445,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
 
         // 2¾. 글자 누르기 · 서식 복사 — 진짜 마우스(개발자 도구 프로토콜의 Input.dispatchMouseEvent)로 숨긴 표식 옆 글자를 누르고 1px 움직였다
         //     떼면 캐럿(고른 글 없음)이 그 글자 옆에, 두 번 누르면 그 낱말. 고친 앞에는 누르자마자 표식이 드러나 글이 밀려 `* 그`처럼 몇 글자가
-        //     골라졌다(사용자 — "글자 클릭을 하면 커서가 이동되는게 아니라 글자가 선택이 되는데"). 복사(Ctrl+V가 아니라 Copy 명령)하면 Windows
-        //     클립보드에 마크다운 글과 "HTML Format"이 함께 있고, 마디에 다시 붙이면 HTML이 아니라 마크다운 글이 들어간다.
+        //     골라졌다(사용자 — "글자 클릭을 하면 커서가 이동되는게 아니라 글자가 선택이 되는데"). 보이는 대로 복사 — 라이브 프리뷰에서 고르면
+        //     표식이 드러나지 않고, 복사(Copy 명령)하면 Windows 클립보드에 보이는 글(표식 없이)과 "HTML Format"이 함께, 마디에 다시 붙이면
+        //     서식이 마크다운으로 돌아온다. 원본 보기에서는 마크다운 글만(사용자 — "편집모드에서만 복사되게 하고 뷰어모드에서는 그냥 실제 문자만").
         await Scenario("누르기 · 서식 복사", async () =>
         {
             var path = Path.Combine(directory, "click.md");
@@ -503,6 +504,7 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             // 서식 복사 — 첫 문단을 골라 Copy 명령. 클립보드를 미리 비워 두고(다른 시나리오의 것과 섞이지 않게) 들어온 것을 읽는다.
             Clipboard.SetText("복사 전");
             var paragraph = text.IndexOf("\n", StringComparison.Ordinal);
+            const string visible = "앞 글자 굵은 글자 그리고 기울임 끝";
             window.Post(new { type = "smoke", action = "select", from = 0, to = paragraph });
             window.Post(new { type = "smoke", action = "focus" });
             await Task.Delay(300);
@@ -521,11 +523,12 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 plain = Clipboard.ContainsText() ? Clipboard.GetText() : null;
                 html = Clipboard.GetData(DataFormats.Html) as string;
             }
-            Check("서식 복사 — 클립보드에 마크다운 글과 HTML Format(굵게 · 기울임이 서식으로)이 함께",
-                plain?.Replace("\r\n", "\n") == text[..paragraph] && html is not null
+            var shown = Field(await Digest(), "firstLine");
+            Check("보이는 대로 복사 — 고른 줄은 표식을 드러내지 않고, 클립보드에 보이는 글(표식 없이)과 HTML Format(굵게 · 기울임)이 함께",
+                shown == visible && plain?.Replace("\r\n", "\n") == visible && html is not null
                 && html.Contains("<strong>굵은 글자</strong>", StringComparison.Ordinal) && html.Contains("<em>기울임</em>", StringComparison.Ordinal)
-                && html.Contains("data-madi-copy", StringComparison.Ordinal),
-                new { plain, html = html?.Length > 600 ? html[..600] : html });
+                && !html.Contains("**", StringComparison.Ordinal),
+                new { shown, plain, html = html?.Length > 600 ? html[..600] : html });
 
             // 다시 마디에 — 마지막 줄 끝에 붙이면 HTML을 옮긴 것이 아니라 마크다운 글 그대로.
             var before = Field(await Digest(), "text") ?? "";
@@ -539,8 +542,31 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 await Task.Delay(100);
                 after = Field(await Digest(), "text") ?? "";
             }
-            Check("서식 복사 — 마디에 다시 붙이면 마크다운 글 그대로(HTML을 옮기지 않는다)",
+            Check("보이는 대로 복사 — 마디에 다시 붙이면 서식이 마크다운으로 돌아온다(`**굵은 글자**` · `*기울임*`)",
                 after == before.Insert(text.Length - 1, text[..paragraph]), new { after });
+
+            // 원본 보기 — 쓴 그대로(마크다운 글만, HTML 없이).
+            window.Run("toggleSource");
+            for (var tries = 0; tries < 30 && !window.State.Source; tries++) await Task.Delay(100);
+            Clipboard.SetText("복사 전");
+            window.Post(new { type = "smoke", action = "select", from = 0, to = paragraph });
+            window.Post(new { type = "smoke", action = "focus" });
+            await Task.Delay(300);
+            await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyDown", "Copy"));
+            await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyUp", "Copy"));
+            string? sourcePlain = null;
+            for (var tries = 0; tries < 30 && sourcePlain is null or "복사 전"; tries++)
+            {
+                await Task.Delay(100);
+                sourcePlain = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+            }
+            var sourceHtml = Clipboard.GetData(DataFormats.Html) as string;
+            var sourceShown = window.State.Source;
+            window.Run("toggleSource");
+            for (var tries = 0; tries < 30 && window.State.Source; tries++) await Task.Delay(100);
+            Check("보이는 대로 복사 — 원본 보기에서는 마크다운 글 그대로, HTML은 두지 않는다",
+                sourceShown && sourcePlain?.Replace("\r\n", "\n") == text[..paragraph] && sourceHtml is null,
+                new { sourceShown, sourcePlain, sourceHtml });
         });
 
         // 3. 로그 — 따라 보기, 끝에 붙는 줄, 둘로 나눠 쓴 한 글자
