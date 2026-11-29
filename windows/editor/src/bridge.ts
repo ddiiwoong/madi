@@ -47,7 +47,9 @@ export type HostMessage =
   /** 클립보드의 HTML · 글을 붙여 넣은 것처럼(`plain`이면 Ctrl+Shift+V). */
   | { type: "smoke"; action: "pasteHtml"; html: string; text: string; plain?: boolean }
   /** 편집기에 초점 — 개발자 도구 프로토콜로 보낸 키가 편집기에 가게. */
-  | { type: "smoke"; action: "focus" };
+  | { type: "smoke"; action: "focus" }
+  /** 글(`text`)의 `index`번째 글자 가운데 — 화면의 자리(CSS px). 개발자 도구 프로토콜로 진짜 마우스를 그 자리에 보낸다. */
+  | { type: "smoke"; action: "charBox"; text: string; index: number };
 
 /** 편집기가 물은 것의 답 — `id`로 짝을 짓는다. */
 export type Reply =
@@ -115,6 +117,8 @@ export type EditorMessage =
   /** 제목 막대(껍데기)의 색 — 편집기와 한 판이게. 모두 `#RRGGBB`. */
   | { type: "chrome"; dark: boolean; background: string; text: string; dim: string; rule: string; accent: string }
   | { type: "outputReady"; id: number; lines: number }
+  /** 확인 실행만 — `charBox`의 답. 못 찾으면 `found: false`. */
+  | { type: "box"; found: boolean; x: number; y: number; pos: number }
   | { type: "openUrl"; url: string }
   /** 파일을 디스크에서 다시 읽어 `open`으로 보내 달라(띠의 '다시 읽기'). */
   | { type: "reload" }
@@ -134,6 +138,8 @@ export type EditorMessage =
       colors: { background: string; text: string; scheme: string };
       fontSize: string;
       caretLine: number;
+      /** 주 선택(문서의 자리) · 누른 채인가(`editor/press.ts`). */
+      selection: { from: number; to: number; held: boolean };
       output: boolean;
       /** 지금 DOM에 그려진 줄 — 내보내는 동안은 문서 전체여야 한다. */
       renderedLines: number;

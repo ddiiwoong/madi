@@ -10,6 +10,7 @@ import { renderedBlocks, type RenderedBlock } from "../core/blocks.ts";
 import type { FrontMatterField } from "../core/frontmatter.ts";
 import type { Table } from "../core/table.ts";
 import { inlineHtml } from "../core/inline.ts";
+import { holdChanged, revealedSelection } from "../core/reveal.ts";
 import { imageSource } from "../core/image.ts";
 import { cachedDiagram, renderDiagram, type DiagramKind, type DiagramResult } from "./diagrams.ts";
 
@@ -321,8 +322,9 @@ class ImageWidget extends WidgetType {
 
 // MARK: 장식
 
+/** 선택이 그 블록에 닿았는가 — 닿으면 원문. 마우스를 누르는 동안은 누르기 전의 선택(`core/reveal.ts`). */
 function touches(state: EditorState, block: RenderedBlock): boolean {
-  return state.selection.ranges.some((range) => range.from <= block.to && range.to >= block.from);
+  return revealedSelection(state).ranges.some((range) => range.from <= block.to && range.to >= block.from);
 }
 
 function widgetFor(block: RenderedBlock, env: BlockEnv, collapsed: boolean): WidgetType {
@@ -381,7 +383,7 @@ export const renderedBlockField = StateField.define<BlockState>({
     }
     const reparsed = needsBlocks(tr);
     if (reparsed) blocks = renderedBlocks(tr.state);
-    if (!reparsed && !tr.selection && collapsed === value.collapsed) return value;
+    if (!reparsed && !tr.selection && !holdChanged(tr.effects) && collapsed === value.collapsed) return value;
     return { blocks, collapsed, decorations: decorate(tr.state, blocks, collapsed) };
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
