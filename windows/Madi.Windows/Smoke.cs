@@ -545,9 +545,17 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Check("보이는 대로 복사 — 마디에 다시 붙이면 서식이 마크다운으로 돌아온다(`**굵은 글자**` · `*기울임*`)",
                 after == before.Insert(text.Length - 1, text[..paragraph]), new { after });
 
-            // 원본 보기 — 쓴 그대로(마크다운 글만, HTML 없이).
+            // 원본 보기 — 쓴 그대로(마크다운 글만, HTML 없이). 글꼴 · 줄 높이는 라이브 프리뷰와 같다.
+            var previewStyle = Child(await Digest(), "firstLineStyle");
             window.Run("toggleSource");
             for (var tries = 0; tries < 30 && !window.State.Source; tries++) await Task.Delay(100);
+            await Task.Delay(300);
+            var sourceStyle = Child(await Digest(), "firstLineStyle");
+            static bool Pretendard(string? font) => font?.TrimStart().TrimStart('"').StartsWith("Pretendard", StringComparison.Ordinal) == true;
+            Check("원본 보기 — 본문은 라이브 프리뷰와 같은 글꼴(Pretendard) · 같은 줄 높이",
+                Pretendard(Field(previewStyle, "font")) && Pretendard(Field(sourceStyle, "font"))
+                && Math.Abs(Real(previewStyle, "height") - Real(sourceStyle, "height")) < 0.5,
+                new { preview = previewStyle.ToString(), source = sourceStyle.ToString() });
             Clipboard.SetText("복사 전");
             window.Post(new { type = "smoke", action = "select", from = 0, to = paragraph });
             window.Post(new { type = "smoke", action = "focus" });
@@ -592,6 +600,10 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 Field(half, "change") == "append" && Field(rest, "change") == "append"
                 && Field(digest, "sha256") == Sha(onDisk) && (Field(digest, "text") ?? "").EndsWith("a한\n", StringComparison.Ordinal),
                 new { half, rest, digest });
+            // 글 파일(로그)의 원본 보기는 고정폭 그대로 — 마크다운의 원본 보기만 본문 글꼴이다.
+            var logFont = Field(Child(digest, "firstLineStyle"), "font") ?? "";
+            Check("로그 — 글 파일의 원본 보기는 고정폭(IBM Plex Mono)", logFont.TrimStart().TrimStart('"').StartsWith("IBM Plex Mono", StringComparison.Ordinal),
+                logFont);
         });
 
         // 4. 부딪침 — 고친 것이 있는데 바깥에서 바뀌면 섞지 않는다. 자동 저장도 멈춘다.

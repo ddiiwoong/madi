@@ -107,7 +107,8 @@ export function cssVariables(settings: Settings, dark: boolean): Record<string, 
   const body = settings.bodyFont ? `${quote(settings.bodyFont)}, ` : "";
   const code = settings.codeFont ? `${quote(settings.codeFont)}, ` : "";
   variables["--md-font-body"] = `${body}"Pretendard", "Malgun Gothic", sans-serif`;
-  variables["--md-font-code"] = `${code}"IBM Plex Mono", Consolas, monospace`;
+  // 고정폭 글꼴들에는 한글이 없다 — 코드 안의 한글(주석 · 글)은 Windows가 고른 다른 글꼴이 아니라 본문의 Pretendard로.
+  variables["--md-font-code"] = `${code}"IBM Plex Mono", Consolas, "Pretendard", "Malgun Gothic", monospace`;
   variables["--md-size"] = `${settings.bodySize}px`;
   variables["--md-line-height"] = (1.2 + lineSpacingScale[settings.lineSpacing]).toFixed(2);
   const multiple = widthMultiple[settings.documentWidth];

@@ -1008,6 +1008,10 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         caretLine: view.state.doc.lineAt(view.state.selection.main.head).number,
         selection: { from: view.state.selection.main.from, to: view.state.selection.main.to, held: isHeld(view) },
         firstLine: view.contentDOM.querySelector(".cm-line")?.textContent ?? "",
+        firstLineStyle: (() => {
+          const line = view.contentDOM.querySelector<HTMLElement>(".cm-line");
+          return line ? { font: getComputedStyle(line).fontFamily, height: line.getBoundingClientRect().height } : null;
+        })(),
         output: outputting,
         renderedLines: view.contentDOM.querySelectorAll(".cm-line").length,
         // 코드 블록의 문법 색 — 첫 `let`(확인 문서의 Swift)의 색. 칠하지 않았으면 본문 색이거나 없다.

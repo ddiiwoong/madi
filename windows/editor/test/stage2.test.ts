@@ -89,7 +89,8 @@ test("CSS 변수 — 테마의 라이트 · 다크 색, 글꼴, 글 폭(본문 �
   assert.equal(light["--md-background"], "#FFFFFF");
   assert.equal(dark["--md-background"], "#0D1117");
   assert.equal(dark["--md-table-header-background"], "#151B23");
-  assert.equal(light["--md-font-code"], '"Consolas", "IBM Plex Mono", Consolas, monospace');
+  // 고정폭 글꼴들에 한글이 없다 — 코드 안의 한글은 본문의 Pretendard로(Windows가 고른 다른 글꼴이 아니라).
+  assert.equal(light["--md-font-code"], '"Consolas", "IBM Plex Mono", Consolas, "Pretendard", "Malgun Gothic", monospace');
   assert.equal(light["--md-font-body"], '"Pretendard", "Malgun Gothic", sans-serif');
   assert.equal(light["--md-width"], "1216px");
   assert.equal(light["--md-line-height"], "1.62");
