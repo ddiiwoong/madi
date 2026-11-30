@@ -577,8 +577,8 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 new { sourceShown, sourcePlain, sourceHtml });
         });
 
-        // 2⅞. 링크 알아보기 — 진짜 마우스를 링크 위에 올리면 주소와 여는 법(title), Ctrl을 누르고 올리면 손 모양. 글 속의 맨 주소도 링크다
-        //     (사용자 — "링크 부분은 마우스오버했을때 링크로 인식되게"). 누르지는 않는다(기본 브라우저가 뜬다).
+        // 2⅞. 링크 알아보기 — 진짜 마우스를 링크 위에 올리면 링크(밑줄이 진해진다), Ctrl을 누르고 올리면 손 모양. 말풍선(title)은 없다(사용자 —
+        //     "말풍선까지는 필요없는데"). 글 속의 맨 주소도 링크다. 누르지는 않는다(기본 브라우저가 뜬다).
         await Scenario("링크 알아보기", async () =>
         {
             var path = Path.Combine(directory, "links-hover.md");
@@ -615,12 +615,11 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             var (linkPlain, linkCtrl) = await Hover("마디");
             var (barePlain, bareCtrl) = await Hover("example.org");
             var (textPlain, textCtrl) = await Hover("마지막");
-            bool Shows(JsonElement point, string url) =>
-                Flag(point, "link") && Field(point, "title") == $"{url}\nCtrl+클릭하여 링크 열기";
-            Check("링크 알아보기 — 링크 · 글 속의 맨 주소에 마우스를 올리면 주소와 여는 법, Ctrl을 누르면 손 모양, 그냥은 글자 커서",
-                Shows(linkPlain, "https://example.com/madi") && Field(linkPlain, "cursor") != "pointer"
-                && Shows(linkCtrl, "https://example.com/madi") && Field(linkCtrl, "cursor") == "pointer" && Flag(linkCtrl, "ctrl")
-                && Shows(barePlain, "https://example.org/x") && Field(bareCtrl, "cursor") == "pointer"
+            static bool Shows(JsonElement point) => Flag(point, "link") && Field(point, "title") is null;
+            Check("링크 알아보기 — 링크 · 글 속의 맨 주소는 링크(말풍선 없이), Ctrl을 누르면 손 모양, 그냥은 글자 커서",
+                Shows(linkPlain) && Field(linkPlain, "cursor") != "pointer"
+                && Shows(linkCtrl) && Field(linkCtrl, "cursor") == "pointer" && Flag(linkCtrl, "ctrl")
+                && Shows(barePlain) && Field(bareCtrl, "cursor") == "pointer"
                 && !Flag(textPlain, "link") && Field(textCtrl, "cursor") != "pointer",
                 new { linkPlain, linkCtrl, barePlain, bareCtrl, textPlain, textCtrl });
         });

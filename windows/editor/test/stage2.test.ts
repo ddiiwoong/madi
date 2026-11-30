@@ -102,11 +102,9 @@ test("짧은 마크다운 → HTML — 문서의 HTML은 글로, 코드 안의 *
   assert.equal(escapeHtml(`<a href="x">&'`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;");
   assert.equal(inlineHtml("**굵게** *기울임* ~~줄~~ `a*b*c`"), "<strong>굵게</strong> <em>기울임</em> <del>줄</del> <code>a*b*c</code>");
   assert.equal(inlineHtml("<script>x</script>"), "&lt;script&gt;x&lt;/script&gt;");
-  assert.equal(inlineHtml("[마디](https://a.b?x=1&y=2)"),
-    '<a class="cm-md-link" data-url="https://a.b?x=1&amp;y=2" title="https://a.b?x=1&amp;y=2&#10;Ctrl+클릭하여 링크 열기">마디</a>');
+  assert.equal(inlineHtml("[마디](https://a.b?x=1&y=2)"), '<a class="cm-md-link" data-url="https://a.b?x=1&amp;y=2">마디</a>');
   // 주소 속의 따옴표가 속성을 끝내지 못한다.
-  assert.equal(inlineHtml('[x](https://a.b/"onmouseover=y)'),
-    '<a class="cm-md-link" data-url="https://a.b/&quot;onmouseover=y" title="https://a.b/&quot;onmouseover=y&#10;Ctrl+클릭하여 링크 열기">x</a>');
+  assert.equal(inlineHtml('[x](https://a.b/"onmouseover=y)'), '<a class="cm-md-link" data-url="https://a.b/&quot;onmouseover=y">x</a>');
   assert.equal(inlineHtml("a \\| b"), "a | b");
 });
 

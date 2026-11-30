@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { linkTarget, previewMarks } from "../src/core/marks.ts";
-import { linkAtState, linkTitle } from "../src/editor/preview.ts";
+import { linkAtState } from "../src/editor/preview.ts";
 import { fullyParsed } from "./parsed.ts";
 
 const stateOf = (doc: string) => fullyParsed(EditorState.create({ doc, extensions: markdown({ base: markdownLanguage }) }));
 
-/** 문서 안의 링크 표시(글자 · 주소) — 라이브 프리뷰가 밑줄을 긋고 마우스를 올리면 주소를 보이는 자리. */
+/** 문서 안의 링크 표시(글자 · 주소) — 라이브 프리뷰가 밑줄을 긋고, Ctrl+클릭이 그 주소를 여는 자리. */
 function links(doc: string) {
   const state = stateOf(doc);
   return previewMarks(state, [{ from: 0, to: doc.length }], new Set())
@@ -26,7 +26,6 @@ test("링크 알아보기 — [글](주소) · <주소> · 글 속의 맨 주소
   // 그림 · 링크 정의 안의 주소는 링크로 따로 세지 않는다.
   assert.deepEqual(links("![그림](https://x.kr/a.png)\n\n[r]: https://y.kr"), []);
   assert.equal(linkTarget("https://a.kr"), "https://a.kr");
-  assert.equal(linkTitle("https://a.kr"), "https://a.kr\nCtrl+클릭하여 링크 열기");
 });
 
 test("링크 알아보기 — Ctrl+클릭이 여는 주소(그 자리의 링크), 링크가 아닌 자리 · 정의 없는 참조는 없다", () => {

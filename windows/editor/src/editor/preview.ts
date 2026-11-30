@@ -101,10 +101,9 @@ function decorations(view: EditorView): DecorationSet {
         ranges.push(hidden.range(mark.from, mark.to));
         break;
       case "inline":
-        // 링크는 마우스를 올리면 주소와 여는 법을 보인다(Word와 같은 말) — 사용자, "링크 부분은 마우스오버했을때 링크로 인식되게".
-        ranges.push(Decoration.mark(mark.style === "link" && mark.url
-          ? { class: "cm-md-link", attributes: { title: linkTitle(mark.url) } }
-          : { class: `cm-md-${mark.style}` }).range(mark.from, mark.to));
+        // 링크는 마우스를 올리면 밑줄이 진해지고 Ctrl이면 손 모양(`setup.ts` · `style.css`) — 말풍선은 두지 않는다(사용자 — "말풍선까지는
+        // 필요없는데").
+        ranges.push(Decoration.mark({ class: `cm-md-${mark.style}` }).range(mark.from, mark.to));
         break;
       case "line":
         ranges.push(Decoration.line({ class: `cm-md-line-${mark.style}` }).range(mark.at));
@@ -148,11 +147,6 @@ export const livePreview = ViewPlugin.fromClass(
   },
   { decorations: (plugin) => plugin.decorations },
 );
-
-/** 링크에 마우스를 올렸을 때의 말 — 주소와 여는 법. */
-export function linkTitle(url: string): string {
-  return `${url}\nCtrl+클릭하여 링크 열기`;
-}
 
 /** 그 자리의 링크 주소 — Ctrl+클릭이 연다. */
 export function linkAt(view: EditorView, pos: number): string | null {

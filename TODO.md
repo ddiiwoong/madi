@@ -29,6 +29,8 @@
   손 모양(`body.md-ctrl` — 키와 마우스의 Ctrl로). 그냥 누르면 캐럿 — Word와 같은 약속이고 macOS판의 ⌘클릭과 같은 자리. 고치며 찾은 것: 글 속의
   맨 주소(`https://…` · `www.…` · 메일 주소)는 GFM이 링크로 읽는데 마디는 밑줄도 Ctrl+클릭도 없었다 — 이제 링크(`core/marks.ts` `linkTarget`,
   `editor/preview.ts` `linkAtState`). 시험: Node 둘 더 · 인라인 HTML의 title, 확인 실행(진짜 마우스 · Ctrl). 못 본 것: VM의 실제 말풍선.
+  - **말풍선은 뺐다**(2026-11-30, 0.1.4-windows.7을 써 보고 — "말풍선까지는 필요없는데..."). 가지 `windows/link-no-tooltip`. 밑줄이 진해지는
+    것과 Ctrl의 손 모양만 남는다. 확인 실행은 이제 링크에 `title`이 없는지 본다.
 - **Windows판 원본 보기 글꼴 통일**(2026-11-29, 사용자 — "편집용 뷰어용 두개의 글꼴이 너무 이질적이라 줄간격도 다르게 보임", 고른 것:
   "원본 보기도 Pretendard로 통일해줘"). 가지 `windows/source-font`. 마크다운의 원본 보기를 본문 글꼴 · 크기 · 줄 높이로, 코드 블록 · 인라인
   코드만 고정폭(`editor/sourcecode.ts` — 원본 보기에서는 라이브 프리뷰가 꺼져 코드 자리를 따로 단다), 코드 줄의 높이는 본문 줄과 같은 화소.
