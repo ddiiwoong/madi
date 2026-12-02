@@ -124,7 +124,7 @@ public sealed class ImageImportTests : IDisposable
         "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAACZgbYnAAAAEUlEQVR4nGP4z8DAwMDAwAAABQABKZ6rTQAAAABJRU5ErkJggg==");
 
     private static string[] Names(string directory) =>
-        Directory.GetFiles(directory).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal).ToArray();
+        Directory.GetFiles(directory).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal).ToArray();
 
     private string Write(string relative, byte[]? bytes = null)
     {
@@ -251,15 +251,21 @@ public sealed class ImageImportTests : IDisposable
     {
         var now = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         var old = now - StagedImageCleanup.MaxAge - TimeSpan.FromDays(1);
+        const string korean = "image-쓰는 것.png";
         var files = new[]
         {
             new StagedImageCleanup.StagedFile(@"C:\s\image-old.png", old),
             new StagedImageCleanup.StagedFile(@"C:\s\image-used.png", old),
-            new StagedImageCleanup.StagedFile(@"C:\s\image-쓰는 것.png", old),
+            new StagedImageCleanup.StagedFile(@"C:\s\" + korean, old),
             new StagedImageCleanup.StagedFile(@"C:\s\image-new.png", now - TimeSpan.FromDays(1)),
         };
-        var texts = new[] { "![a](C:/s/image-used.png)", "![b](C:/s/image-%EC%93%B0%EB%8A%94%20%EA%B2%83.png)" };
+        // 퍼센트 인코딩한 이름으로 적힌 링크도 찾는다 — 마디가 적는 꼴(공백만)과 브라우저가 적는 꼴(모두)이 다르다.
+        Assert.NotEqual(korean, Uri.EscapeDataString(korean));
+        Assert.NotEqual(korean, ImageAttachment.EncodedPath(korean));
+        var texts = new[] { "![a](C:/s/image-used.png)", $"![b](C:/s/{Uri.EscapeDataString(korean)})" };
         Assert.Equal(new[] { @"C:\s\image-old.png" }, StagedImageCleanup.Expired(files, texts, now));
+        // 망가뜨려 보기의 기준선 — 아무것도 가리키지 않으면 오래된 셋이 모두 치울 것이다(새것은 남는다).
+        Assert.Equal(3, StagedImageCleanup.Expired(files, [], now).Count);
     }
 
     [Fact]

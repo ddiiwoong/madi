@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -98,7 +99,10 @@ public static class ImageAttachment
     /// <summary><c>![대체 글](경로)</c> 한 줄.</summary>
     public static string Markdown(string fileName, string path) => $"![{AltText(fileName)}]({EncodedPath(path)})";
 
-    /// <summary>붙여 넣은 그림(파일이 아닌 그림 데이터)의 이름 — <c>image-20261105-165012.png</c>.</summary>
+    /// <summary>
+    /// 붙여 넣은 그림(파일이 아닌 그림 데이터)의 이름 — <c>image-20261105-165012.png</c>. 달력 · 숫자는 늘 그레고리력 · 아라비아
+    /// 숫자로(macOS판도 그렇게 짓는다) — 파일 이름이 이 PC의 지역 설정에 따라 달라지면 안 된다.
+    /// </summary>
     public static string PastedImageName(DateTime date) =>
-        $"image-{date:yyyyMMdd}-{date:HHmmss}.png";
+        "image-" + date.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".png";
 }

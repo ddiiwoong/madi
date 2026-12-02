@@ -1021,6 +1021,12 @@ public sealed partial class MainWindow : Window
     private async Task SaveAsAsync(byte[] bytes, string suggestedName)
     {
         await Task.Yield();
+        if ((smoke is not null || SmokeMode) && SaveAsPathOverride is { } chosen)
+        {
+            SaveAsPathOverride = null;
+            Write(Path.GetFullPath(chosen), bytes, autosave: false);
+            return;
+        }
         var dialog = new Win32.SaveFileDialog
         {
             Title = "다른 이름으로 저장",

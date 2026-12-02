@@ -24,6 +24,11 @@ public sealed partial class MainWindow
     /// <summary>링크의 글 더하기를 묻는 대신 — 확인 실행이 답한다(파일 이름, 더할 글 → 더할지).</summary>
     internal static Func<string, string, bool>? ConfirmAppendOverride { get; set; }
 
+    /// <summary>
+    /// '다른 이름으로 저장' 창을 띄우는 대신 여기에 쓴다 — 확인 실행만(저장 창은 자동으로 누를 수 없다). 한 번 쓰면 비워진다.
+    /// </summary>
+    internal static string? SaveAsPathOverride { get; set; }
+
     private static bool launchChecked;
     private readonly List<Action<MainWindow>> afterLoad = [];
 
