@@ -12,7 +12,7 @@ import { TextStream, type TextEncodingName } from "./core/text.ts";
 import { appendSplice, countNewLines, docSplice } from "./core/splice.ts";
 import { fileKind, type FileKind } from "./core/kind.ts";
 import { outline } from "./core/outline.ts";
-import { ask, hasHost, onHostMessage, post, postDroppedFiles, type HostMessage } from "./bridge.ts";
+import { ask, hasHost, onHostMessage, post, type HostMessage } from "./bridge.ts";
 import { normalizeSettings, type Settings } from "./core/settings.ts";
 import { themeLabels } from "./core/palette.ts";
 import { catalog, settingsChange } from "./core/catalog.ts";
@@ -29,6 +29,8 @@ import { FormatBar } from "./editor/formatbar.ts";
 import { CodeCopyButton } from "./editor/codecopy.ts";
 import { AltTap, menuForAltKey } from "./core/menukeys.ts";
 import { richPaste } from "./editor/paste.ts";
+import { adoptStagedImages, dropFiles, insertImageLines, pasteClipboardImage } from "./editor/images.ts";
+import { listIndentation } from "./editor/indent.ts";
 import { holdRevealWhilePressing, isHeld } from "./editor/press.ts";
 import { richCopy } from "./editor/copy.ts";
 import { cssVariables } from "./core/settings.ts";
@@ -37,8 +39,8 @@ declare global {
   interface Window {
     /** 껍데기가 페이지를 띄우기 전에 넣어 둔 설정 — 첫 화면부터 그 테마로(밝게 그렸다가 바뀌지 않게). */
     madiSettings?: unknown;
-    /** 껍데기에 대한 것 — `packaged`면 Microsoft Store판(MSIX). */
-    madiHost?: { packaged?: boolean };
+    /** 껍데기에 대한 것 — `packaged`면 Microsoft Store판(MSIX), `staging`은 잠시 둔 그림의 폴더. */
+    madiHost?: { packaged?: boolean; staging?: string };
   }
 }
 
@@ -218,8 +220,10 @@ function baseExtensions() {
     EditorView.contentAttributes.of({ lang: "ko", spellcheck: "false" }),
     // 붙여 넣기 · 끌어다 놓기의 줄 끝을 문서의 줄 끝으로 — Windows의 클립보드는 CRLF라 LF 문서에 \r이 섞였다.
     EditorView.clipboardInputFilter.of((text, state) => normalizeLineBreaks(text, state.lineBreak)),
-    // 서식 있는 글(Word · 웹 페이지 …)은 마크다운으로 — 마크다운 문서에서만.
-    richPaste(() => mode.kind === "markdown"),
+    // 서식 있는 글(Word · 웹 페이지 …)은 마크다운으로, 클립보드의 그림은 문서 옆에 두고 그림 줄로 — 마크다운 문서에서만.
+    richPaste(() => mode.kind === "markdown", pasteImage),
+    // Tab · Shift+Tab — 목록 들여쓰기 · 내어쓰기(`editor/indent.ts`). Tab이 편집기 밖으로 초점을 옮기지 않게 늘 받는다.
+    listIndentation(() => mode.kind === "markdown"),
     // 라이브 프리뷰에서 복사하면 보이는 대로 — 보이는 글과 그 서식의 HTML. 원본 보기에서는 쓴 그대로(`editor/copy.ts`).
     richCopy(() => !mode.source),
     // 글자를 누르면 캐럿이 그 자리에 — 누르는 동안 펼치지 않고, 조금 움직인 것은 끌기로 보지 않는다(`editor/press.ts`).
@@ -320,7 +324,9 @@ window.addEventListener("drop", (event) => {
   if (!files || files.length === 0) return;
   event.preventDefault();
   event.stopPropagation();
-  postDroppedFiles(files);
+  // 놓은 자리 — 그림은 거기에 들어간다. 편집기 밖(목차 · 서식 막대)에 놓았으면 캐럿 자리.
+  const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.from;
+  void dropFiles(view, files, at, (message) => status.say(`그림을 넣지 못했습니다: ${message}`, true));
 }, true);
 
 // MARK: 상태
@@ -404,6 +410,11 @@ function applyFormat(command: string): void {
     userEvent: "input.format",
   });
   view.focus();
+}
+
+/** 클립보드의 그림 — 껍데기가 클립보드를 읽어 파일을 쓰고 넣을 줄을 돌려준다(`editor/images.ts`). */
+function pasteImage(target: EditorView, from: number, to: number): void {
+  void pasteClipboardImage(target, from, to, (message) => status.say(`그림을 넣지 못했습니다: ${message}`, true));
 }
 
 function setMode(change: Partial<Pick<Mode, "source" | "follow">>): void {
@@ -807,6 +818,8 @@ function cancelAutosave(): void {
 
 function saved(path: string, name: string): void {
   const wasAutosave = saving?.autosave === true;
+  // 저장하지 않았던 문서를 처음 저장했다 — 잠시 둔 그림을 문서 옆으로 들인다(아래, 경로가 바뀐 뒤에).
+  const wasUnsaved = info.path === null;
   if (saving) {
     savedDoc = saving.doc;
     if (saving.encoding !== info.stream.encoding || saving.bom !== info.stream.bom) {
@@ -830,6 +843,18 @@ function saved(path: string, name: string): void {
   postState();
   // 저장하는 동안 더 고쳤으면 다시 잡는다.
   if (isDirty()) scheduleAutosave();
+  if (wasUnsaved) {
+    // 잠시 둔 그림을 문서 옆으로 복사하고 링크를 상대 경로로 — 한 번의 실행 취소로 돌아간다(`editor/images.ts`).
+    void adoptStagedImages(view, window.madiHost?.staging)
+      .then((count) => {
+        if (count === 0) return;
+        postState();
+        scheduleAutosave();
+      })
+      .catch((error: unknown) => {
+        status.say(`그림을 문서 옆으로 옮기지 못했습니다: ${error instanceof Error ? error.message : String(error)}`, true);
+      });
+  }
 }
 
 // MARK: 호스트
@@ -963,6 +988,14 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
     case "focus":
       view.focus();
       break;
+    case "dropPaths": {
+      // 파일을 끌어다 놓은 것과 같은 길 — 껍데기가 그림을 들여 놓고, 편집기가 놓은 자리에 넣는다. 진짜 OLE 끌기는 자동으로
+      // 만들 수 없어(`CoreWebView2File`은 실제 놓기에서만 온다) 경로를 건네는 데까지만 흉내 낸다.
+      const reply = await ask<"images">({ type: "dropPaths", paths: message.paths });
+      if (reply.ok) insertImageLines(view, reply.lines, message.at);
+      else status.say(`그림을 넣지 못했습니다: ${reply.message}`, true);
+      break;
+    }
     case "pointAt": {
       const element = document.elementFromPoint(message.x, message.y);
       const link = element?.closest<HTMLElement>(".cm-md-link") ?? null;

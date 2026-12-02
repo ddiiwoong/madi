@@ -471,7 +471,7 @@ public sealed partial class MainWindow : Window
         // 첫 그림부터 설정의 테마로 — 밝게 그렸다가 어둡게 바뀌지 않게. 값은 JSON 그대로(문자열은 이스케이프된다).
         await Core.AddScriptToExecuteOnDocumentCreatedAsync($"window.madiSettings = {Store.Settings.ToJsonString()};");
         // 껍데기에 대한 것 — Store판이면 명령 팔레트가 새 판 확인을 보이지 않는다.
-        var host = JsonSerializer.Serialize(new { packaged = PackageIdentity.IsPackaged });
+        var host = JsonSerializer.Serialize(new { packaged = PackageIdentity.IsPackaged, staging = ImageImport.StagingFolder });
         await Core.AddScriptToExecuteOnDocumentCreatedAsync($"window.madiHost = {host};");
         // 확인 실행 중에는 링크로 연 창도 확인 메시지를 받는다(`SmokeMode`).
         var query = smoke is not null || SmokeMode ? "?smoke=1&autosave=1500" : "";
@@ -570,15 +570,26 @@ public sealed partial class MainWindow : Window
                 case "copyText":
                     Post(CopyText(Number(message, "id"), Field(message, "text") ?? ""));
                     break;
+                case "pasteImage":
+                    await PasteImageAsync(Number(message, "id"));
+                    break;
+                case "adoptImages":
+                    await AdoptImagesAsync(Number(message, "id"), Strings(message, "paths"));
+                    break;
+                case "dropPaths":
+                    // 확인 실행만 — 끌어다 놓기와 같은 길. 평소에는 받지 않는다(편집기가 아무 경로나 열게 하지 않는다).
+                    if (smoke is not null || SmokeMode) await DropAsync(Number(message, "id"), Strings(message, "paths"));
+                    break;
                 case "openPath":
                     if (Field(message, "path") is { } picked && File.Exists(picked)) OpenPath(picked);
                     break;
                 case "drop":
-                    foreach (var dropped in e.AdditionalObjects?.OfType<CoreWebView2File>() ?? Enumerable.Empty<CoreWebView2File>())
-                    {
-                        OpenPath(dropped.Path);
-                    }
+                {
+                    var dropped = (e.AdditionalObjects?.OfType<CoreWebView2File>() ?? Enumerable.Empty<CoreWebView2File>())
+                        .Select(file => file.Path).ToList();
+                    await DropAsync(Number(message, "id"), dropped);
                     break;
+                }
             }
         }
         catch (Exception error)
@@ -591,6 +602,13 @@ public sealed partial class MainWindow : Window
         message.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static byte[] Bytes(JsonElement message) => Convert.FromBase64String(Field(message, "bytes") ?? "");
+
+    private static List<string> Strings(JsonElement message, string name)
+    {
+        if (!message.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array) return [];
+        return value.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString()!).ToList();
+    }
 
     private static int Number(JsonElement message, string name) =>
         message.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : -1;
@@ -728,6 +746,122 @@ public sealed partial class MainWindow : Window
         {
             Post(new { type = "image", id, ok = false, message = error.Message });
         }
+    }
+
+    // MARK: 그림 넣기 — 붙여넣기 · 끌어다 놓기 · 처음 저장할 때 들이기(`ImageImport`)
+
+    /// <summary>
+    /// 클립보드의 그림을 문서 옆(저장하지 않은 문서는 잠시 두는 폴더)에 두고 넣을 줄로 답한다. 무엇을 붙일지(글이냐 그림이냐)는
+    /// 편집기가 정했다(<c>core/imagepaste.ts</c>) — 여기서는 클립보드를 읽어 파일을 쓴다.
+    /// </summary>
+    private async Task PasteImageAsync(int id)
+    {
+        var found = ImageClipboard.Read();
+        if (found.IsEmpty)
+        {
+            Post(new { type = "images", id, ok = false, message = "클립보드에서 그림을 읽지 못했습니다" });
+            return;
+        }
+        var importer = new ImageImport(path);
+        var now = DateTime.Now;
+        try
+        {
+            var lines = await Task.Run(() =>
+            {
+                if (found.Png is { } png) return new List<string> { importer.Line(importer.ImportPng(png, now)) };
+                return found.Files.Select(file => importer.LineForFile(file)).OfType<string>().ToList();
+            });
+            Post(new { type = "images", id, ok = true, lines });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Post(new { type = "images", id, ok = false, message = error.Message });
+        }
+    }
+
+    /// <summary>
+    /// 끌어다 놓은 파일 — 그림은 들여 놓고 넣을 줄로 답하고, 그림이 아닌 파일은 지금까지처럼 문서로 연다.
+    /// 놓은 자리는 편집기가 안다(<c>editor/images.ts</c>).
+    /// </summary>
+    private async Task DropAsync(int id, IReadOnlyList<string> paths)
+    {
+        var importer = new ImageImport(path);
+        var lines = new List<string>();
+        var others = paths.Where(file => !ImageAttachment.IsImage(file)).ToList();
+        var images = paths.Where(ImageAttachment.IsImage).ToList();
+        string? failure = null;
+        if (images.Count > 0)
+        {
+            try
+            {
+                lines = await Task.Run(() => images.Select(file => importer.LineForFile(file)).OfType<string>().ToList());
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                failure = error.Message;
+            }
+        }
+        if (id >= 0)
+        {
+            Post(failure is null
+                ? new { type = "images", id, ok = true, lines }
+                : (object)new { type = "images", id, ok = false, message = failure });
+        }
+        foreach (var file in others) OpenPath(file);
+    }
+
+    /// <summary>
+    /// 잠시 둔 그림을 처음 저장한 문서 옆으로 복사하고 새 경로로 답한다(순서대로, 들이지 않은 것은 null). 임시 폴더 밖의 경로는
+    /// 들이지 않는다 — 편집기가 보낸 경로를 그대로 믿으면 문서에 적힌 아무 그림이나 문서 옆으로 복사된다.
+    /// </summary>
+    private async Task AdoptImagesAsync(int id, IReadOnlyList<string> paths)
+    {
+        var importer = new ImageImport(path, ImageImport.StagingFolder);
+        var fresh = await Task.Run(() => paths.Select(staged =>
+        {
+            try
+            {
+                return importer.Adopt(staged);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return null;
+            }
+        }).ToList());
+        Post(new { type = "adopted", id, paths = fresh });
+    }
+
+    private static bool sweptStagedImages;
+
+    /// <summary>
+    /// 오래 둔 임시 그림을 한 번 치운다(앱을 켤 때 한 번). 어느 글에도 이름이 나오지 않고 30일이 지난 것만 — 글은 열린 문서와
+    /// 최근 문서다(<see cref="StagedImageCleanup"/>). 저장하지 않은 문서의 글은 디스크에 없어 볼 수 없지만, 30일 넘게 저장하지 않고
+    /// 열어 둔 문서만 해당한다.
+    /// </summary>
+    private static void SweepStagedImages()
+    {
+        if (sweptStagedImages) return;
+        sweptStagedImages = true;
+        var paths = Windows.Select(window => window.path).OfType<string>()
+            .Concat(Store.Recent).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _ = Task.Run(() =>
+        {
+            var texts = new List<string>();
+            foreach (var file in paths)
+            {
+                try
+                {
+                    var info = new FileInfo(file);
+                    if (!info.Exists || info.Length > 4 * 1024 * 1024) continue;
+                    texts.Add(File.ReadAllText(file));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    // 읽을 수 없는 파일은 세지 않는다 — 치우지 않는 쪽으로 틀린다.
+                }
+            }
+            StagedImageCleanup.Sweep(ImageImport.StagingFolder, texts, DateTime.UtcNow);
+        });
     }
 
     internal void Post(object message) => Core.PostWebMessageAsJson(JsonSerializer.Serialize(message));

@@ -54,6 +54,7 @@ public sealed partial class MainWindow
         foreach (var action in afterLoad.ToList()) action(this);
         afterLoad.Clear();
         foreach (var url in options.Urls) await RunLinkAsync(url);
+        SweepStagedImages();
         if (!launchChecked && !SmokeMode && !PackageIdentity.IsPackaged)
         {
             launchChecked = true;
