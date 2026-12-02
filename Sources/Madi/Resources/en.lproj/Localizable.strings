@@ -40,6 +40,7 @@
 "잘라내기" = "Cut";
 "복사" = "Copy";
 "붙여넣기" = "Paste";
+"서식 없이 붙여넣기" = "Paste Without Formatting";
 "모두 선택" = "Select All";
 "검색" = "Find";
 "다음 찾기" = "Find Next";

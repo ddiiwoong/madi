@@ -247,6 +247,11 @@ public final class MarkdownStyler {
     /// - Parameters:
     ///   - caretLine: 1-based line the insertion point is on, or nil when the
     ///     view has no selection. Markers on that line are left visible.
+    ///   - blockLine: 그림으로 그린 블록(표 · 다이어그램 · 수식 · 그림 · 넓은 코드)이 원문을 보일
+    ///     기준 줄. nil이면 `caretLine`을 따른다. 둘을 가르는 이유: **글을 고르면 표식을 드러내지
+    ///     않는다**(고르는 것은 보는 것이다 — `caretLine`이 nil이 된다). 그런데 블록까지 함께 접히면
+    ///     표 안의 글을 고르는 순간 그 표가 격자로 바뀌어 고르던 글이 사라진다. 그래서 블록은 고른
+    ///     것의 **움직이는 끝**을 따른다.
     ///   - dirtyRange: restrict attribute writes to the lines intersecting this
     ///     range. Lines are still SCANNED from the top — whether a line sits
     ///     inside a fenced code block depends on every line before it, so a
@@ -254,8 +259,10 @@ public final class MarkdownStyler {
     ///     writing attributes and invalidating layout is what costs.
     ///   - lines: 이 글의 줄 판정(`MarkdownSyntax.scanLines`). 부르는 쪽이 이미 갖고 있으면
     ///     넘긴다 — **지금 글의 것이어야 한다.** nil이면 여기서 훑는다.
-    public func style(_ storage: NSTextStorage, caretLine: Int?, search: SearchState,
+    public func style(_ storage: NSTextStorage, caretLine: Int?, blockLine: Int? = nil,
+                      search: SearchState,
                       dirtyRange: NSRange? = nil, lines scanned: [LineToken]? = nil) {
+        let openLine = blockLine ?? caretLine
         let text = storage.string as NSString
         let full = NSRange(location: 0, length: text.length)
         var writeRange = dirtyRange.map { text.lineRange(for: NSIntersectionRange($0, full)) } ?? full
@@ -350,7 +357,7 @@ public final class MarkdownStyler {
                   quoteContinues: quoteContinues)
         }
 
-        placeImages(lines, in: storage, text: text, caretLine: caretLine, writeRange: writeRange)
+        placeImages(lines, in: storage, text: text, caretLine: openLine, writeRange: writeRange)
 
         if highlightsCode {
             highlightCode(lines: lines, in: storage, text: text, writeRange: writeRange)
@@ -362,7 +369,7 @@ public final class MarkdownStyler {
         }
         // 맞춘 뒤에 격자로 바꾼다 — 캐럿이 든 표는 위에서 맞춘 원문으로 남는다.
         if drawsTables {
-            placeTables(lines, in: storage, text: text, caretLine: caretLine, search: search,
+            placeTables(lines, in: storage, text: text, caretLine: openLine, search: search,
                         writeRange: writeRange)
         } else {
             drawnTables = []
@@ -370,13 +377,13 @@ public final class MarkdownStyler {
         }
         // 긴 줄의 코드 블록 — 구문 강조가 끝난 뒤(그림은 따로 칠하지만 원문 쪽 색이 먼저 정해져 있어야 같은 패스가 맞다).
         if widensBlocks {
-            placeWideCode(lines, in: storage, text: text, caretLine: caretLine, search: search, writeRange: writeRange)
+            placeWideCode(lines, in: storage, text: text, caretLine: openLine, search: search, writeRange: writeRange)
         } else {
             codeRenderings = [:]
         }
         // 마지막이다 — 블록의 줄에 앞의 패스가 준 속성을 통째로 덮어쓴다.
         if !renderedBlocks.isEmpty {
-            placeRenderedBlocks(lines, in: storage, text: text, caretLine: caretLine,
+            placeRenderedBlocks(lines, in: storage, text: text, caretLine: openLine,
                                 writeRange: writeRange)
         } else {
             pendingRenderedBlockCount = 0

@@ -173,6 +173,15 @@ public struct MarkdownSyntax: Sendable {
                         length: length)
     }
 
+    /// `location`이 든 줄의 번호(1부터). 시작이 `location` 이하인 마지막 줄이다.
+    ///
+    /// 문서 처음부터 줄을 세지 않고 이분 탐색한다 — 캐럿을 한 칸 옮길 때마다 그 앞의 줄을 전부
+    /// 다시 세던 자리였다. 끝에 줄바꿈이 없는 문서에서 캐럿이 맨 끝이면 **마지막 줄**이다.
+    public static func lineNumber(at location: Int, in lines: [LineToken]) -> Int {
+        guard !lines.isEmpty else { return 1 }
+        return lines[lastIndex(in: lines, startingAtOrBefore: location)].lineNumber
+    }
+
     /// 시작이 `location` 이하인 마지막 줄의 번호(배열 안 위치). 줄이 비어 있지 않아야 한다.
     static func lastIndex(in tokens: [LineToken], startingAtOrBefore location: Int) -> Int {
         var lo = 0, hi = tokens.count - 1
