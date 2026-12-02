@@ -154,9 +154,11 @@ public sealed class ImageImportTests : IDisposable
     [Fact]
     public void DifferentPictureWithTheSameNameGetsANewName()
     {
+        // 두 그림은 문서 폴더 **밖**이어야 한다 — 안의 파일은 복사하지 않고 그 자리를 가리킨다(아래 시험).
         var first = Write(@"밖1\사진.png");
         var second = Write(@"밖2\사진.png", Png.Append((byte)0).ToArray());
-        var document = Path.Combine(folder, "노트.md");
+        var document = Path.Combine(folder, "글", "노트.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(document)!);
         var importer = new ImageImport(document);
         Assert.Equal("![사진](노트.assets/사진.png)", importer.LineForFile(first));
         Assert.Equal("![사진-2](노트.assets/사진-2.png)", importer.LineForFile(second));
@@ -317,10 +319,11 @@ public sealed class ImageImportTests : IDisposable
         var first = Write(@"밖1\x.png");
         var second = Write(@"밖2\x.png");
         Assert.Equal(SHA256.HashData(File.ReadAllBytes(first)), SHA256.HashData(File.ReadAllBytes(second)));
-        var document = Path.Combine(folder, "노트.md");
+        var document = Path.Combine(folder, "글", "노트.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(document)!);
         var importer = new ImageImport(document);
-        importer.LineForFile(first);
-        importer.LineForFile(second);
-        Assert.Equal(new[] { "x.png" }, Names(Path.Combine(folder, "노트.assets")));
+        Assert.Equal("![x](노트.assets/x.png)", importer.LineForFile(first));
+        Assert.Equal("![x](노트.assets/x.png)", importer.LineForFile(second));
+        Assert.Equal(new[] { "x.png" }, Names(Path.Combine(folder, "글", "노트.assets")));
     }
 }
