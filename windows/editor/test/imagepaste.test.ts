@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  htmlHasText, imageInsertion, isImageName, isJustAnAddress, wantsImagePaste, type PastedBoard,
+  htmlHasText, imageInsertion, imageLinks, isImageName, isJustAnAddress, isUnder, wantsImagePaste,
+  type PastedBoard,
 } from "../src/core/imagepaste.ts";
 import { applyEdit } from "../src/core/formatting.ts";
 
@@ -61,30 +62,59 @@ test("글이 주소 하나뿐인가", () => {
   assert.equal(isJustAnAddress("https://a/ b"), false, "공백이 있으면 글");
 });
 
-test("그림은 제 줄에 들어가고 캐럿은 다음 줄의 처음", () => {
+test("그림은 자기 단락에 들어가고 캐럿은 다음 줄의 처음", () => {
   const text = "앞글뒤글";
   const edit = imageInsertion(["![a](a.png)", "![b](b.png)"], text, 2, 2);
-  assert.equal(applyEdit(text, edit), "앞글\n![a](a.png)\n![b](b.png)\n뒤글",
-               "글 사이에 끼인 그림은 그려지지 않는다 — 줄을 바꿔 준다");
-  assert.equal(edit.selection.from, "앞글\n![a](a.png)\n![b](b.png)\n".length,
+  assert.equal(applyEdit(text, edit), "앞글\n\n![a](a.png)\n\n![b](b.png)\n\n뒤글",
+               "이웃한 줄이 글이면 빈 줄을 둔다 — 한 단락 안의 그림은 원문으로 남는다");
+  assert.equal(edit.selection.from, "앞글\n\n![a](a.png)\n\n![b](b.png)\n".length,
                "캐럿은 그림 다음 줄의 처음 — 그림 줄에 두면 원문으로 보여 그림이 안 보인다");
 });
 
-test("빈 줄에 넣으면 줄을 더하지 않는다", () => {
+test("빈 줄에 넣으면 위아래의 빈 줄만큼만 더한다", () => {
   const text = "위\n\n아래";
   const edit = imageInsertion(["![a](a.png)"], text, 2, 2);
-  assert.equal(applyEdit(text, edit), "위\n![a](a.png)\n아래");
-  assert.equal(edit.selection.from, "위\n![a](a.png)\n".length);
+  assert.equal(applyEdit(text, edit), "위\n\n![a](a.png)\n\n아래");
+  assert.equal(edit.selection.from, "위\n\n![a](a.png)\n".length);
+});
+
+test("빈 줄 둘 사이면 줄을 더하지 않는다", () => {
+  const text = "위\n\n\n\n아래";
+  const edit = imageInsertion(["![a](a.png)"], text, 3, 3);
+  assert.equal(applyEdit(text, edit), "위\n\n![a](a.png)\n\n아래");
 });
 
 test("문서 끝이면 빈 줄을 하나 둔다", () => {
   const text = "위\n";
   const edit = imageInsertion(["![a](a.png)"], text, 2, 2);
-  assert.equal(applyEdit(text, edit), "위\n![a](a.png)\n");
+  assert.equal(applyEdit(text, edit), "위\n\n![a](a.png)\n");
+  assert.equal(edit.selection.from, "위\n\n![a](a.png)\n".length);
+});
+
+test("빈 문서에는 줄을 앞에 더하지 않는다", () => {
+  const edit = imageInsertion(["![a](a.png)"], "", 0, 0);
+  assert.equal(applyEdit("", edit), "![a](a.png)\n");
 });
 
 test("고른 글을 그림으로 바꾼다", () => {
   const text = "앞 지울 글 뒤";
   const edit = imageInsertion(["![a](a.png)"], text, 2, 6);
-  assert.equal(applyEdit(text, edit), "앞 \n![a](a.png)\n 뒤");
+  assert.equal(applyEdit(text, edit), "앞 \n\n![a](a.png)\n\n 뒤");
+});
+
+test("글 속의 그림 링크 — 코드 줄은 지나친다", () => {
+  const text = "![a](a.png) 글 ![b](<b 2.png> \"제목\")\n![c](c.png)";
+  const links = imageLinks(text, (lineStart) => lineStart > 0);
+  assert.deepEqual(links.map((link) => link.raw), ["a.png", "<b 2.png>"]);
+  const first = links[0]!;
+  assert.equal(text.slice(first.from, first.to), "a.png");
+  assert.deepEqual(imageLinks(text).map((link) => link.raw), ["a.png", "<b 2.png>", "c.png"]);
+});
+
+test("잠시 둔 그림의 폴더 안인가 — 대소문자를 가리지 않는다", () => {
+  const root = "C:\\Users\\u\\AppData\\Local\\Madi\\Pasted Images";
+  assert.equal(isUnder(root, root + "\\image-1.png"), true);
+  assert.equal(isUnder(root, "c:/users/u/appdata/local/madi/pasted images/image-1.png"), true);
+  assert.equal(isUnder(root, "C:\\Users\\u\\AppData\\Local\\Madi\\image-1.png"), false);
+  assert.equal(isUnder(root, root), false, "폴더 자신은 안이 아니다");
 });

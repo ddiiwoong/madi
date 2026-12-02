@@ -637,7 +637,7 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             var shown = await DigestUntil(message => Counts(Child(Child(message, "blocks"), "kinds")).GetValueOrDefault("image") == 1,
                                           seconds: 15);
             Check("그림 붙여넣기 — 진짜 클립보드(CF_DIB)에서 Ctrl+V로 `노트.assets`에 PNG가 생기고 그림 줄이 들어가고 그려진다",
-                pasted.StartsWith("앞 글\n![image-", StringComparison.Ordinal)
+                pasted.StartsWith("앞 글\n\n![image-", StringComparison.Ordinal)
                 && pasted.Contains("](노트.assets/image-", StringComparison.Ordinal)
                 && written.Length == 1 && Path.GetExtension(written.ElementAtOrDefault(0) ?? "") == ".png"
                 && Counts(Child(Child(shown, "blocks"), "kinds")).GetValueOrDefault("image") == 1,
@@ -676,7 +676,7 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             var dropped = await TextAfterChange(beforeDrop, seconds: 15);
             // 한글은 인코딩하지 않는다 — 링크를 깨뜨리는 공백만(`ImageAttachment.EncodedPath`).
             Check("끌어놓기 — 밖의 그림은 assets로 복사하고 안의 그림은 그 자리를 가리킨다(놓은 자리에)",
-                dropped.StartsWith("![밖에 있는 사진](노트.assets/밖에%20있는%20사진.png)\n![안에 있는 사진](그림/안에%20있는%20사진.png)\n",
+                dropped.StartsWith("![밖에 있는 사진](노트.assets/밖에%20있는%20사진.png)\n\n![안에 있는 사진](그림/안에%20있는%20사진.png)\n\n",
                                    StringComparison.Ordinal)
                 && File.Exists(Path.Combine(assets, "밖에 있는 사진.png")),
                 new { dropped = dropped[..Math.Min(dropped.Length, 180)] });
@@ -724,12 +724,12 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 for (var tries = 0; tries < 150; tries++)
                 {
                     if (File.Exists(savedPath)) fileText = await File.ReadAllTextAsync(savedPath);
-                    if (fileText.Contains("](새 노트.assets/", StringComparison.Ordinal)) break;
+                    if (fileText.Contains("](새%20노트.assets/", StringComparison.Ordinal)) break;
                     await Task.Delay(200);
                 }
                 var copied = Directory.Exists(newAssets) ? Directory.GetFiles(newAssets) : [];
                 Check("처음 저장 — 잠시 둔 그림을 문서 옆으로 복사하고 링크를 상대 경로로 고친다(임시 폴더의 그림은 남는다)",
-                    fileText.Contains("](새 노트.assets/image-", StringComparison.Ordinal) && copied.Length == 1
+                    fileText.Contains("](새%20노트.assets/image-", StringComparison.Ordinal) && copied.Length == 1
                     && Directory.GetFiles(staging, "image-*.png").Length >= 1,
                     new { fileText, copied = copied.Select(file => Path.GetFileName(file)), staged = Directory.GetFiles(staging).Length });
             }

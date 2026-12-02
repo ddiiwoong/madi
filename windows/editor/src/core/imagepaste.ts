@@ -59,22 +59,35 @@ export function wantsImagePaste(board: PastedBoard): boolean {
 }
 
 /**
- * 그림 줄들을 `from`~`to` 자리에 넣는 편집. **그림은 자기 줄이어야 보이므로**(글 사이에 끼인 그림은 원문으로 남는다) 앞뒤가 글이면
- * 줄을 바꿔 준다. 캐럿은 **그림 다음 줄의 처음으로** — 캐럿이 있는 줄은 원문으로 보이므로, 그림 줄에 두면 넣자마자 링크만 보이고
- * 그림이 안 보였다. 문서 끝이면 빈 줄을 하나 둔다. macOS판 `ImageAttachment.insertion`.
+ * 그림 줄들을 `from`~`to` 자리에 넣는 편집.
+ *
+ * **그림은 자기 단락이어야 보인다.** 마디는 한 줄이 그림 하나인 단락을 그림으로 바꿔 그리므로(`core/blocks.ts`), 윗줄이나 아랫줄에
+ * 글이 있으면 마크다운이 한 단락으로 읽어 그림이 원문으로 남는다(macOS판은 줄 단위로 그려 줄만 바꿔도 됐다 — 확인 실행에서 봤다).
+ * 그래서 이웃한 줄이 글이면 **빈 줄 하나**를 둔다. 서식 있는 글 붙여 넣기의 블록도 같은 규칙이다(`placePasted`).
+ *
+ * 캐럿은 **그림 다음 줄의 처음으로** — 캐럿이 있는 줄은 원문으로 보이므로, 그림 줄에 두면 넣자마자 링크만 보이고 그림이 안 보였다.
+ * 문서 끝이면 빈 줄을 하나 둔다. 그림이 여럿이면 줄마다 빈 줄을 두어 하나씩 그려진다.
  */
 export function imageInsertion(lines: readonly string[], text: string, from: number, to: number): FormatEdit {
-  const isBreak = (value: string | undefined) => value === "\n" || value === "\r";
-  const before = from > 0 && !isBreak(text[from - 1]) ? "\n" : "";
-  const after = to < text.length && isBreak(text[to]) ? "" : "\n";
-  const insert = before + lines.join("\n") + after;
-  // 뒤에 줄바꿈이 이미 있으면 그것을 건너 다음 줄로(`\r\n`이면 두 글자).
-  let skip = 0;
-  if (after === "") {
-    skip = 1;
-    if (text[to] === "\r" && text[to + 1] === "\n") skip = 2;
-  }
-  const caret = from + insert.length + skip;
+  const lineStart = text.lastIndexOf("\n", from - 1) + 1;
+  const nextBreak = text.indexOf("\n", to);
+  const lineEnd = nextBreak < 0 ? text.length : nextBreak;
+  const beforeOnLine = text.slice(lineStart, from);
+  const afterOnLine = text.slice(to, lineEnd);
+  const previousLine = lineStart === 0 ? null : text.slice(text.lastIndexOf("\n", lineStart - 2) + 1, lineStart - 1);
+  const afterNext = nextBreak < 0 ? -1 : text.indexOf("\n", nextBreak + 1);
+  const nextLine = nextBreak < 0 ? null : text.slice(nextBreak + 1, afterNext < 0 ? text.length : afterNext);
+  const isBlank = (value: string | null) => value === null || value.trim() === "";
+
+  const lead = beforeOnLine.trim() !== "" ? "\n\n" : isBlank(previousLine) ? "" : "\n";
+  const trail = afterOnLine.trim() !== "" ? "\n\n"
+    : afterOnLine !== "" || nextBreak < 0 ? "\n"
+    : isBlank(nextLine) ? "" : "\n";
+  const body = lines.join("\n\n");
+  const insert = lead + body + trail;
+  // 그림 줄을 맺는 줄바꿈 하나를 건너 다음 줄의 처음으로. 우리가 넣은 줄바꿈이 없으면 이미 있던 것을 건넌다(`\r\n`이면 두 글자).
+  const past = trail === "" ? (text[to] === "\r" && text[to + 1] === "\n" ? 2 : 1) : 1;
+  const caret = from + lead.length + body.length + past;
   return { from, to, insert, selection: { from: caret, to: caret } };
 }
 
