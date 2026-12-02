@@ -30,13 +30,15 @@ web view that draws Mermaid and KaTeX (Mermaid 12.2.0, KaTeX 0.19.1 — both MIT
 [list and licenses](Sources/Madi/Resources/Diagrams/README.md), Korean).
 How to build, test and contribute: [docs/building.md](docs/building.md) (Korean).
 
-> **Install: 0.1.4** (2026-11-21). Download the DMG from
+> **Install: 0.1.5** (2026-12-03). Download the DMG from
 > [Releases](https://github.com/ddiiwoong/madi/releases/latest), open it and drag Madi into
 > Applications. It is signed and notarized, so it opens without a warning. Later versions install
 > themselves (Madi ▸ Check for Updates…). With Homebrew:
 > `brew install --cask ddiiwoong/tap/madi`. You can also build it yourself (`make build` signs
 > ad-hoc, so that copy runs only on the Mac that built it). Changes are in
 > [CHANGELOG.md](CHANGELOG.md) and the release steps in [releasing](docs/releasing.md) (both Korean).
+> **Windows**: the same release carries `Madi-<version>-windows-x64-setup.exe` — see
+> [the Windows notes](windows/README.md) (Korean).
 
 > **The interface is in English and Korean.** Madi follows the system language; you can also
 > pick one in Settings ▸ General ▸ Language (it applies the next time you open Madi). The

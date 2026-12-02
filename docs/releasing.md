@@ -66,6 +66,12 @@ security find-identity -v -p codesigning | grep "Developer ID Application"
      --title "마디 X.Y.Z" --notes-file .build/release/X.Y.Z/release-notes.md
    ```
 
+   **Windows판도 같은 판으로 낼 때**(0.1.5부터): `windows/Madi.Windows/Madi.Windows.csproj`의 `Version`과
+   `windows/installer/Madi.iss`의 `AppVersion`도 1에서 같은 판으로 올립니다. 머지한 master로 Actions ▸ windows ▸ Run workflow를
+   돌려 `Madi-windows-x64-setup` 산출물의 `Madi-X.Y.Z-windows-x64-setup.exe`를 받고, 위의 `gh release create`에 그 파일을 더하고
+   `SHA256SUMS`에 그 줄(`shasum -a 256`)을 더합니다. 이름을 바꾸면 Windows판의 새 판 확인이 이 판을 찾지 못합니다
+   (`ReleaseFeed.InstallerName`). `make release`는 Windows 파일을 만들지도 확인하지도 않습니다 — 올린 뒤 받아서 `shasum -c`로 봅니다.
+
 7. Homebrew 탭([ddiiwoong/homebrew-tap](https://github.com/ddiiwoong/homebrew-tap))을 갱신합니다. Release를
    올린 **뒤에** 합니다 — cask가 가리키는 DMG 주소가 그때 생깁니다.
 
