@@ -25,6 +25,11 @@ test("글이 함께 오면 글이다 — Word · 웹 페이지 복사", () => {
   assert.equal(wantsImagePaste(board({ files: [screenshot], text: "그림 설명 https://example.com/a.png" })), false);
 });
 
+test("글이 HTML에만 있어도 글이다 — 글만 두지 않는 앱", () => {
+  // 글 판정이 HTML에만 걸리는 사례. 다른 사례는 `text/plain`도 함께 있어서 글 판정이 그쪽에서 먼저 걸린다.
+  assert.equal(wantsImagePaste(board({ files: [screenshot], html: "<p>설명 글</p>" })), false);
+});
+
 test("브라우저의 '이미지 복사' — 글이 그림 자신뿐이면 그림이다", () => {
   const html = "<meta charset='utf-8'><img src=\"https://example.com/a.png\" alt=\"\"/>";
   assert.equal(wantsImagePaste(board({ files: [screenshot], html })), true);
