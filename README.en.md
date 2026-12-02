@@ -67,6 +67,7 @@ The full list and every shortcut are in [docs/features.md](docs/features.md) (Ko
 | | |
 |---|---|
 | Editing | Live preview ↔ Markdown source toggle (`⌘E`), syntax highlighting for 11 languages, table column alignment, inline images, Mermaid diagram and KaTeX math blocks |
+| Clipboard | Paste formatted text from Word, Hangul, Google Docs, Pages, web pages and Excel as Markdown (`⌘V`; `⌥⇧⌘V` pastes plain text), and copy what you see in live preview — visible text without the hidden markers, plus HTML carrying the formatting |
 | Fonts & themes | Separate body, heading and code fonts (View ▸ Fonts…), free Korean recommendations at the top (missing ones link to their download page with “Get…”), a live preview. Five color themes (Default · Paper · GitHub · Solarized · High Contrast, each light and dark) — PDFs always print on white |
 | Find | In-document search (`⌘F`), match count and stepping (`⌘G`) |
 | Navigation | Outline · recent documents · file browser sidebar (each toggles) |
