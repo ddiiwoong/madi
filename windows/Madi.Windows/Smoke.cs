@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Unicode;
 using System.Threading.Channels;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
@@ -575,6 +576,210 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Check("보이는 대로 복사 — 원본 보기에서는 마크다운 글 그대로, HTML은 두지 않는다",
                 sourceShown && sourcePlain?.Replace("\r\n", "\n") == text[..paragraph] && sourceHtml is null,
                 new { sourceShown, sourcePlain, sourceHtml });
+        });
+
+        // 2^13/16. 그림 넣기 · Tab 들여쓰기 — 진짜 Windows 클립보드에 그림(CF_DIB)을 두고 진짜 Ctrl+V를 보내 문서 옆 `.assets`에 PNG가
+        //     생기고 그림 줄이 들어가고 그림이 그려지는지. 저장하지 않은 문서는 임시 폴더에 두었다가 처음 저장할 때 문서 옆으로 옮겨
+        //     붙는지. 끌어놓기는 같은 길(`dropPaths` — 진짜 OLE 끌기는 자동으로 만들 수 없다). 끝으로 진짜 Tab · Shift+Tab 키.
+        await Scenario("그림 · Tab", async () =>
+        {
+            var folder = Path.Combine(directory, "images");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "노트.md");
+            await File.WriteAllBytesAsync(path, Utf8("앞 글\n"));
+            await window.LoadFileAsync(path);
+
+            async Task<string> Text()
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "digest" });
+                return Field(await WaitFor("digest"), "text") ?? "";
+            }
+            async Task<string> TextAfterChange(string before, double seconds = 10)
+            {
+                var text = before;
+                for (var tries = 0; tries < seconds * 10 && text == before; tries++)
+                {
+                    await Task.Delay(100);
+                    text = await Text();
+                }
+                return text;
+            }
+            // 진짜 Ctrl+V — 창이 앞에 오지 못해도(CI) 페이지는 초점이 있다고 여기게. 붙여넣기 명령은 초점 있는 편집 칸에만 간다.
+            static async Task PressCtrlV(MainWindow target)
+            {
+                target.Activate();
+                await target.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}");
+                target.Post(new { type = "smoke", action = "focus" });
+                await Task.Delay(300);
+                string Key(string kind) => JsonSerializer.Serialize(kind == "keyDown"
+                    ? new { type = kind, modifiers = 2, key = "v", code = "KeyV", windowsVirtualKeyCode = 86, commands = new[] { "Paste" } }
+                    : (object)new { type = kind, modifiers = 2, key = "v", code = "KeyV", windowsVirtualKeyCode = 86 });
+                await target.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyDown"));
+                await target.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyUp"));
+            }
+            // 화면 캡처처럼 그림만(CF_DIB) — 글은 두지 않는다. 그림판 · 캡처 도구가 두는 꼴이다.
+            void PutImageOnClipboard()
+            {
+                var frame = BitmapFrame.Create(new MemoryStream(CheckerPng));
+                var data = new DataObject();
+                data.SetData(DataFormats.Bitmap, frame);
+                Clipboard.SetDataObject(data, true);
+            }
+
+            var start = await Text();
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            PutImageOnClipboard();
+            await PressCtrlV(window);
+            var pasted = await TextAfterChange(start, seconds: 20);
+            var assets = Path.Combine(folder, "노트.assets");
+            var written = Directory.Exists(assets) ? Directory.GetFiles(assets) : [];
+            var shown = await DigestUntil(message => Counts(Child(Child(message, "blocks"), "kinds")).GetValueOrDefault("image") == 1,
+                                          seconds: 15);
+            Check("그림 붙여넣기 — 진짜 클립보드(CF_DIB)에서 Ctrl+V로 `노트.assets`에 PNG가 생기고 그림 줄이 들어가고 그려진다",
+                pasted.StartsWith("앞 글\n\n![image-", StringComparison.Ordinal)
+                && pasted.Contains("](노트.assets/image-", StringComparison.Ordinal)
+                && written.Length == 1 && Path.GetExtension(written.ElementAtOrDefault(0) ?? "") == ".png"
+                && Counts(Child(Child(shown, "blocks"), "kinds")).GetValueOrDefault("image") == 1,
+                new { pasted, written = written.Select(file => Path.GetFileName(file)), blocks = Counts(Child(Child(shown, "blocks"), "kinds")) });
+            // 캐럿이 그림 줄에 있으면 그 줄은 원문으로 보인다 — 넣자마자 그림이 보이려면 다음 줄에 있어야 한다.
+            var imageAt = pasted.IndexOf("![image-", StringComparison.Ordinal);
+            var imageLine = imageAt < 0 ? -1 : pasted[..imageAt].Count(character => character == '\n') + 1;
+            Check("그림 붙여넣기 — 캐럿은 그림 다음 줄(넣자마자 그림이 보인다)",
+                Number(shown, "caretLine") == imageLine + 1, new { caretLine = Number(shown, "caretLine"), imageLine });
+
+            // 글이 함께 있는 대지(웹 페이지 복사)는 글이다 — 그림을 넣지 않는다.
+            var beforeText = await Text();
+            var imagesBefore = beforeText.Split("![image-").Length;
+            var withText = new DataObject();
+            withText.SetData(DataFormats.Bitmap, BitmapFrame.Create(new MemoryStream(CheckerPng)));
+            withText.SetData(DataFormats.UnicodeText, "설명 글");
+            withText.SetData(DataFormats.Html, ClipboardHtml("<p>설명 글</p>"));
+            Clipboard.SetDataObject(withText, true);
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            await PressCtrlV(window);
+            var textPasted = await TextAfterChange(beforeText, seconds: 10);
+            Check("그림 붙여넣기 — 글이 함께 있으면 글을 붙인다(Word · 웹 페이지 복사 — 그림을 넣지 않는다)",
+                textPasted.Contains("설명 글", StringComparison.Ordinal)
+                && textPasted.Split("![image-").Length == imagesBefore
+                && Directory.GetFiles(assets).Length == 1,
+                new { textPasted, written = Directory.GetFiles(assets).Length });
+
+            // 끌어놓기 — 문서 폴더 밖의 그림은 assets로 복사하고, 안의 그림은 그 자리를 가리킨다.
+            var outside = Path.Combine(directory, "밖에 있는 사진.png");
+            await File.WriteAllBytesAsync(outside, CheckerPng);
+            var inside = Path.Combine(folder, "그림", "안에 있는 사진.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(inside)!);
+            await File.WriteAllBytesAsync(inside, CheckerPng);
+            var beforeDrop = await Text();
+            window.Post(new { type = "smoke", action = "dropPaths", at = 0, paths = new[] { outside, inside } });
+            var dropped = await TextAfterChange(beforeDrop, seconds: 15);
+            // 한글은 인코딩하지 않는다 — 링크를 깨뜨리는 공백만(`ImageAttachment.EncodedPath`).
+            Check("끌어놓기 — 밖의 그림은 assets로 복사하고 안의 그림은 그 자리를 가리킨다(놓은 자리에)",
+                dropped.StartsWith("![밖에 있는 사진](노트.assets/밖에%20있는%20사진.png)\n\n![안에 있는 사진](그림/안에%20있는%20사진.png)\n\n",
+                                   StringComparison.Ordinal)
+                && File.Exists(Path.Combine(assets, "밖에 있는 사진.png")),
+                new { dropped = dropped[..Math.Min(dropped.Length, 180)] });
+
+            // 저장하지 않은 문서 — 붙이면 임시 폴더(절대 경로), 처음 저장하면 문서 옆으로 복사하고 링크를 상대 경로로.
+            var staging = ImageImport.StagingFolder;
+            MainWindow.Observer = (from, message) =>
+            {
+                if (from != window) others.Writer.TryWrite((from, message));
+            };
+            var openBefore = MainWindow.OpenWindows.ToList();
+            window.Run("new");
+            var fresh = await Until(() => MainWindow.OpenWindows.Except(openBefore).FirstOrDefault(), 20);
+            if (fresh is null)
+            {
+                MainWindow.Observer = null;
+                Check("저장하지 않은 문서 — 새 창이 열린다", false, "새 창이 열리지 않았다");
+                return;
+            }
+            try
+            {
+                await WaitForOther(fresh, "state", seconds: 20);
+                PutImageOnClipboard();
+                await PressCtrlV(fresh);
+                var stagedText = "";
+                for (var tries = 0; tries < 100; tries++)
+                {
+                    DrainOthers();
+                    fresh.Post(new { type = "smoke", action = "digest" });
+                    stagedText = Field(await WaitForOther(fresh, "digest", seconds: 20), "text") ?? "";
+                    if (stagedText.Contains("![image-", StringComparison.Ordinal)) break;
+                    await Task.Delay(200);
+                }
+                Check("저장하지 않은 문서 — 붙여 넣은 그림은 임시 폴더에 두고 절대 경로로 적는다(저장하기 전에도 보인다)",
+                    stagedText.Contains("![image-", StringComparison.Ordinal)
+                    && stagedText.Contains(ImageAttachment.EncodedPath(staging), StringComparison.Ordinal),
+                    new { stagedText, staging });
+
+                var savedPath = Path.Combine(folder, "새 노트.md");
+                var newAssets = Path.Combine(folder, "새 노트.assets");
+                MainWindow.SaveAsPathOverride = savedPath;
+                fresh.Run("save");
+                // 링크를 고친 뒤 자동 저장이 파일에 쓴다 — 파일의 글로 본다.
+                var fileText = "";
+                for (var tries = 0; tries < 150; tries++)
+                {
+                    if (File.Exists(savedPath)) fileText = await File.ReadAllTextAsync(savedPath);
+                    if (fileText.Contains("](새%20노트.assets/", StringComparison.Ordinal)) break;
+                    await Task.Delay(200);
+                }
+                var copied = Directory.Exists(newAssets) ? Directory.GetFiles(newAssets) : [];
+                Check("처음 저장 — 잠시 둔 그림을 문서 옆으로 복사하고 링크를 상대 경로로 고친다(임시 폴더의 그림은 남는다)",
+                    fileText.Contains("](새%20노트.assets/image-", StringComparison.Ordinal) && copied.Length == 1
+                    && Directory.GetFiles(staging, "image-*.png").Length >= 1,
+                    new { fileText, copied = copied.Select(file => Path.GetFileName(file)), staged = Directory.GetFiles(staging).Length });
+            }
+            finally
+            {
+                MainWindow.SaveAsPathOverride = null;
+                MainWindow.Observer = null;
+                foreach (var extra in MainWindow.OpenWindows.Where(other => other != window).ToList()) extra.Close();
+                DrainOthers();
+            }
+
+            // Tab · Shift+Tab — 진짜 키. 목록 줄은 들여쓰고, 목록이 아닌 줄은 탭 글자(초점이 편집기에 남아 있다는 증거다).
+            var listPath = Path.Combine(folder, "목록.md");
+            await File.WriteAllBytesAsync(listPath, Utf8("- 위\n- 아래\n\n문단\n"));
+            await window.LoadFileAsync(listPath);
+            window.Activate();
+            await window.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}");
+            window.Post(new { type = "smoke", action = "focus" });
+            await Task.Delay(300);
+            async Task PressTab(bool shift)
+            {
+                var modifiers = shift ? 8 : 0;
+                foreach (var kind in new[] { "rawKeyDown", "keyUp" })
+                {
+                    await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", JsonSerializer.Serialize(new
+                    {
+                        type = kind, modifiers, key = "Tab", code = "Tab", windowsVirtualKeyCode = 9,
+                    }));
+                }
+            }
+            window.Post(new { type = "smoke", action = "caret", at = "- 위\n- 아래".Length });
+            var beforeTab = await Text();
+            await PressTab(shift: false);
+            var indented = await TextAfterChange(beforeTab);
+            await PressTab(shift: true);
+            var outdented = await TextAfterChange(indented);
+            await PressTab(shift: true);
+            await Task.Delay(500);
+            var again = await Text();
+            Check("Tab — 진짜 Tab 키로 목록 항목을 위 항목의 하위로, Shift+Tab으로 되돌리고, 맨 앞 항목에서는 아무것도 하지 않는다",
+                indented == "- 위\n  - 아래\n\n문단\n" && outdented == "- 위\n- 아래\n\n문단\n" && again == outdented,
+                new { indented, outdented, again });
+
+            window.Post(new { type = "smoke", action = "caret", at = "- 위\n- 아래\n\n문단".Length });
+            var beforePlain = await Text();
+            await PressTab(shift: false);
+            var tabbed = await TextAfterChange(beforePlain);
+            Check("Tab — 목록이 아닌 줄에서는 탭 글자를 넣는다(초점이 편집기 밖으로 나가지 않는다)",
+                tabbed == "- 위\n- 아래\n\n문단\t\n", tabbed);
+            await Capture("images.png");
         });
 
         // 2⅞. 링크 알아보기 — 진짜 마우스를 링크 위에 올리면 링크(밑줄이 진해진다), Ctrl을 누르고 올리면 손 모양. 말풍선(title)은 없다(사용자 —
