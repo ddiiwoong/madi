@@ -24,6 +24,21 @@
 
 ## 끝난 것
 
+- **0.1.5 — macOS판과 Windows판을 한 판으로**(2026-12-03, 사용자 — "맥에 서식 붙여넣기·복사 넣어줘, 윈도우에 그림 붙여넣기·Tab 넣어줘,
+  그 다음에 둘 다 하고 맥 0.1.5로 내줘"). 두 판의 기능 차이를 견준 뒤 매일 부딪히는 것부터 서로 옮겼다. Windows판의 첫 정식 판이다 —
+  같은 릴리스에 설치 파일을 붙여, 미리 보기 판의 새 판 확인도 이 판을 알린다.
+  - **macOS 서식 있는 글 붙여 넣기 · 보이는 대로 복사**(PR #20, 가지 `mac/rich-paste-copy`). Windows판(`richpaste.ts` · `copytext.ts` ·
+    `copyhtml.ts`)과 같은 규칙 · 같은 시험 사례. HTML(없으면 RTF를 AppKit으로 HTML로)을 마크다운으로, `⌥⇧⌘V`는 글만. 라이브 프리뷰의
+    `⌘C` · `⌘X`는 보이는 글과 그 서식의 HTML(RTF는 두지 않는다 — 받는 쪽 `NSTextView`가 HTML을 읽는다), 원본 보기 · 글 파일은 원문.
+    글을 고르면 표식을 펼치지 않는다(블록은 움직이는 끝). HTML 해석은 Core에 직접(`HTMLParsing.swift`) — `XMLDocument`는 빈 대지 ·
+    태그 없는 글에서 던진다(실측, 시험이 붙잡는다). Swift 의존성 0개 그대로. 시험 56개 더해 1095개 통과.
+  - **Windows 그림 붙여넣기 · 끌어놓기 · Tab**(PR #19, 가지 `windows/image-paste-tab`). macOS판 `ImageAttachment` · `ImageImporter` ·
+    `ImagePasteboard` · `StagedImageCleanup` · `ListEditing.indentation`을 옮겼다. 저장하지 않은 문서의 그림은 `%LOCALAPPDATA%\Madi\Pasted
+    Images`에 두었다가 처음 저장할 때 복사하고 링크를 고친다. macOS판과 갈린 한 가지 — 글 줄 바로 아래면 빈 줄을 하나 둔다(Windows판은
+    그림 하나뿐인 단락만 그림으로 그린다). 확인 실행 65/65(일반 앱 · MSIX), 실제 CF_DIB 클립보드 · Ctrl+V · Tab 키.
+  - 못 본 것: 실제 Word · Pages · Excel에서의 붙여넣기와 마디에서 복사한 것을 그 앱들에 붙인 모양(두 판 모두 그 앱들이 싣는 꼴의 표본으로
+    시험), Windows의 손으로 하는 OLE 끌어놓기.
+
 - **Windows판 링크 알아보기**(2026-11-29, 사용자 — "링크 부분은 마우스오버했을때 링크로 인식되게 해줬으면 좋겠어"). 가지 `windows/link-hover`.
   링크에 마우스를 올리면 밑줄이 진해지고 주소와 "Ctrl+클릭하여 링크 열기"가 뜬다(`title` — 글 · 표 칸 · 메타데이터 카드). Ctrl을 누르고 있으면
   손 모양(`body.md-ctrl` — 키와 마우스의 Ctrl로). 그냥 누르면 캐럿 — Word와 같은 약속이고 macOS판의 ⌘클릭과 같은 자리. 고치며 찾은 것: 글 속의

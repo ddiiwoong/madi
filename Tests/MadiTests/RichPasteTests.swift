@@ -106,7 +106,7 @@ final class RichPasteTests: XCTestCase {
             + #"<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" disabled checked> 끝낸 일</li>"#
             + #"<li class="task-list-item"><input type="checkbox" disabled> 남은 일</li></ul><hr>"#
             + #"<p><img src="https://example.com/a.png" alt="그림 [1]"> <img src="data:image/png;base64,AAAA" alt="x">"#
-            + #"<img src="file:///C:/Users/me/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png"></p>"#
+            + #"<img src="file:///C:/Users/someone/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png"></p>"#
         XCTAssertEqual(paste(html), [
             "## 설치", "",
             #"명령은 `npm i`, 파일은 \*.md와 snake_case, 5 * 3, C:\Users, 3~5개"#, "",

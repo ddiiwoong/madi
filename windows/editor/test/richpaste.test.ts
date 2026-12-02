@@ -107,7 +107,7 @@ test("서식 붙여넣기 — 웹 페이지: 제목 · 코드 · 코드 블록(�
     + `<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" disabled checked> 끝낸 일</li>`
     + `<li class="task-list-item"><input type="checkbox" disabled> 남은 일</li></ul><hr>`
     + `<p><img src="https://example.com/a.png" alt="그림 [1]"> <img src="data:image/png;base64,AAAA" alt="x">`
-    + `<img src="file:///C:/Users/me/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png"></p>`;
+    + `<img src="file:///C:/Users/someone/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png"></p>`;
   const markdown = paste(html)!;
   assert.equal(markdown, [
     "## 설치",
