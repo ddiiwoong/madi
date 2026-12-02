@@ -72,6 +72,10 @@ enum AppMenu {
             Command(String(localized: "잘라내기"), #selector(NSText.cut(_:)), "x"),
             Command(String(localized: "복사"), #selector(NSText.copy(_:)), "c"),
             Command(String(localized: "붙여넣기"), #selector(NSText.paste(_:)), "v"),
+            // 서식 있는 글을 마크다운으로 옮기지 않고 글만 붙인다. ⌥⇧⌘V는 macOS의 '붙여넣고 스타일 일치'와
+            // 같은 단축키다 — 다른 앱에서 하던 손을 그대로 쓴다.
+            Command(String(localized: "서식 없이 붙여넣기"), #selector(NSTextView.pasteAsPlainText(_:)), "v",
+                    [.command, .option, .shift]),
             Command(String(localized: "모두 선택"), #selector(NSText.selectAll(_:)), "a"),
             nil,
             Command(String(localized: "검색"), #selector(DocumentWindowController.focusSearchAction(_:)), "f",

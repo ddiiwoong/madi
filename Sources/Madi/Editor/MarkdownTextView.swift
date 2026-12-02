@@ -16,15 +16,56 @@ public final class MarkdownTextView: DecoratedTextView {
     /// true를 돌려주면 처리한 것이다 — 평소의 붙여넣기(파일 이름이나 경로를 글로)를 하지 않는다.
     var imageInsertHandler: ((_ pasteboard: NSPasteboard, _ range: NSRange?) -> Bool)?
 
+    /// 대지에 서식 있는 글(HTML · RTF)이 있으면 받는다. true를 돌려주면 마크다운으로 옮겨 넣은 것이다 —
+    /// 평소의 붙여넣기(글만)를 하지 않는다. 그림보다 **뒤에** 묻는다: 글이 있는 HTML은 그림이 아니다
+    /// (`ImagePasteboard.leadingImageType`)이므로 둘이 부딪치지 않는다.
+    var richPasteHandler: ((_ pasteboard: NSPasteboard) -> Bool)?
+
+    /// 복사 · 잘라내기가 둘 것을 대지에 쓴다(보이는 글과 그 서식의 HTML). true면 썼다 — 평소의 복사
+    /// (마크다운 원문)를 하지 않는다.
+    var visibleCopyHandler: ((_ pasteboard: NSPasteboard) -> Bool)?
+
     /// 붙여넣기가 그림을 찾는 대지. 시험이 바꾼다 — 사용자의 대지를 덮지 않고 `⌘V`와 같은 길(`paste(_:)`)을 지나게.
     var pastePasteboard: NSPasteboard = .general
+
+    /// 복사 · 잘라내기가 쓰는 대지. 시험이 바꾼다 — `⌘C`와 같은 길(`copy(_:)`)을 지나게.
+    var copyPasteboard: NSPasteboard = .general
 
     public override func paste(_ sender: Any?) {
         if let imageInsertHandler, ImagePasteboard.holdsImages(pastePasteboard),
            imageInsertHandler(pastePasteboard, nil) {
             return
         }
+        if let richPasteHandler, richPasteHandler(pastePasteboard) { return }
         super.paste(sender)
+    }
+
+    /// ⌥⇧⌘V — 서식 없이 붙여넣기. `isRichText`가 꺼져 있어 평소의 붙여넣기도 글만 넣지만, 이 길은
+    /// **서식 옮기기를 건너뛴다**. 그래서 마크다운 표식이 전혀 생기지 않는다.
+    public override func pasteAsPlainText(_ sender: Any?) {
+        if let imageInsertHandler, ImagePasteboard.holdsImages(pastePasteboard),
+           imageInsertHandler(pastePasteboard, nil) {
+            return
+        }
+        super.pasteAsPlainText(sender)
+    }
+
+    public override func copy(_ sender: Any?) {
+        if let visibleCopyHandler, visibleCopyHandler(copyPasteboard) { return }
+        super.copy(sender)
+    }
+
+    public override func cut(_ sender: Any?) {
+        guard let visibleCopyHandler, visibleCopyHandler(copyPasteboard) else {
+            super.cut(sender)
+            return
+        }
+        guard isEditable else { return }
+        // 고른 것을 지운다 — 텍스트 뷰의 한 길을 지나 실행 취소에 실린다.
+        let selection = selectedRange()
+        guard selection.length > 0, shouldChangeText(in: selection, replacementString: "") else { return }
+        textStorage?.replaceCharacters(in: selection, with: "")
+        didChangeText()
     }
 
     /// 대지에 **그림만** 있어도(화면 캡처, 다른 앱의 '이미지 복사') 붙여넣기를 켠다. 글만 받는 텍스트 뷰는 대지에 글이
