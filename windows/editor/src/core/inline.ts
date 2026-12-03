@@ -5,8 +5,8 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-/** 줄바꿈 태그 `<br>` · `<br/>` · `<br />`(이스케이프한 뒤의 꼴). */
-const escapedBreak = /&lt;br\s*\/?&gt;/gi;
+/** 줄바꿈 태그 `<br>` · `<br/>` · `<br />`(이스케이프한 뒤의 꼴). 앞의 `\`가 홀수 개면(`\<br>`) 이스케이프한 글자다 — 줄바꿈이 아니다. */
+const escapedBreak = /(?<=(?:^|[^\\])(?:\\\\)*)&lt;br\s*\/?&gt;/gi;
 
 /**
  * `lineBreaks`면 `<br>`(`<br/>` · `<br />`)만 줄바꿈으로 — 표 칸(`TableWidget`). GFM은 칸 안에서 줄을 바꿀 길이 이것뿐이라 문서들이 흔히
@@ -27,6 +27,6 @@ export function inlineHtml(source: string, options: { lineBreaks?: boolean } = {
     .replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, a?: string, b?: string) => `<strong>${a ?? b}</strong>`)
     .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, (_, before: string, inner: string) => `${before}<em>${inner}</em>`)
     .replace(/~~(.+?)~~/g, (_, inner: string) => `<del>${inner}</del>`)
-    .replace(/\\([\\`*_{}[\]()#+\-.!|~])/g, "$1");
+    .replace(/\\([\\`*_{}[\]()#+\-.!|~]|&lt;|&gt;)/g, "$1");
   return text.replace(/\u0000(\d+)\u0000/g, (_, index: string) => `<code>${escapeHtml(codes[Number(index)]!)}</code>`);
 }

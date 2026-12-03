@@ -81,6 +81,8 @@ public enum MarkdownHTML {
         /// 지금 내는 자리 — 이 밖의 글은 내지 않는다.
         let clip: NSRange
         let syntax = MarkdownSyntax()
+        /// 지금 내는 표 칸의 `<br>` 자리(`MarkdownTable.lineBreaks`) — 글로 내지 않고 `<br>`로. 칸 밖에서는 비어 있다.
+        var lineBreaks: [NSRange] = []
 
         func overlaps(_ range: NSRange) -> Bool {
             range.location != NSNotFound
@@ -217,7 +219,12 @@ public enum MarkdownHTML {
                 for column in 0 ..< max(width, max(row.cells.count, 1)) {
                     let side = alignment(table.alignment(forColumn: column))
                     let style = MarkdownHTML.cellStyle + (side.isEmpty ? "" : ";text-align:\(side)")
-                    let body = column < row.cells.count ? inline(row.cells[column]) : ""
+                    var body = ""
+                    if column < row.cells.count {
+                        lineBreaks = MarkdownTable.lineBreaks(in: text, range: row.cells[column])
+                        body = inline(row.cells[column])
+                        lineBreaks = []
+                    }
                     out += "<\(tag) style=\"\(style)\">\(body)</\(tag)>"
                 }
                 return "<tr>\(out)</tr>"
@@ -306,15 +313,26 @@ public enum MarkdownHTML {
                 let range = child.token?.range ?? child.range
                 if NSMaxRange(range) <= low || range.location >= high { continue }
                 if range.location > at {
-                    out += escape(text.substring(with: NSRange(location: at, length: min(range.location, high) - at)))
+                    out += plain(NSRange(location: at, length: min(range.location, high) - at))
                 }
                 out += span(child)
                 at = max(at, min(NSMaxRange(range), high))
             }
             if at < high {
-                out += escape(text.substring(with: NSRange(location: at, length: high - at)))
+                out += plain(NSRange(location: at, length: high - at))
             }
             return out
+        }
+
+        /// 마디 사이의 글 — 이스케이프해서. 표 칸이면 그 안에 통째로 든 `<br>`은 줄바꿈 태그로(반만 고른 것은 글로).
+        func plain(_ range: NSRange) -> String {
+            var out = ""
+            var at = range.location
+            for tag in lineBreaks where tag.location >= at && NSMaxRange(tag) <= NSMaxRange(range) {
+                out += escape(text.substring(with: NSRange(location: at, length: tag.location - at))) + "<br>"
+                at = NSMaxRange(tag)
+            }
+            return out + escape(text.substring(with: NSRange(location: at, length: NSMaxRange(range) - at)))
         }
     }
 

@@ -1193,6 +1193,11 @@ public final class MarkdownStyler {
             .paragraphStyle: style,
         ])
         styleInline(in: cell, text: source, content: NSRange(location: 0, length: source.length), onCaretLine: false)
+        // 칸 안의 `<br>`은 줄바꿈(사용자 — Windows판에 넣은 뒤 "macOS에도 <br> 줄바꿈 넣어줘"). 뒤에서부터 바꿔 앞의 자리가 밀리지 않게.
+        // 바꾼 줄바꿈은 그 자리 글자의 속성을 이어받는다 — 숨긴 표식이 아니라 남는다.
+        for tag in MarkdownTable.lineBreaks(in: source, range: NSRange(location: 0, length: source.length)).reversed() {
+            cell.replaceCharacters(in: tag, with: "\n")
+        }
         let visible = NSMutableAttributedString()
         cell.enumerateAttribute(.mdHiddenMarker, in: NSRange(location: 0, length: cell.length)) { value, range, _ in
             guard value == nil else { return }
