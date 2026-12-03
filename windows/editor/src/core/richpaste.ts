@@ -272,17 +272,24 @@ class Converter {
     return [[line(grid[0]!), rule, ...grid.slice(1).map(line)].join("\n")];
   }
 
-  /** 칸 안의 글 한 줄 — 칸 안의 문단 · 줄바꿈은 띄어쓰기로. `|`는 칸을 나누지 않게(코드 조각 안은 마디의 표가 나누지 않는다). */
+  /**
+   * 칸 안의 글 한 줄 — 칸 안의 문단은 띄어쓰기, `<br>`은 `<br>`(마디의 표가 그 자리에서 줄을 바꾼다 — 마디에서 복사한 표가 그대로 돌아온다).
+   * `|`는 칸을 나누지 않게(코드 조각 안은 마디의 표가 나누지 않는다).
+   */
   private cellText(cell: PasteNode, context: Context): string {
-    return this.inlineText(cell, context).replace(/(`+)[^`]*?\1|\|/g, (match) => (match === "|" ? "\\|" : match));
+    return cellBreaks(this.inlineText(cell, context, true).replace(/(`+)[^`]*?\1|\|/g, (match) => (match === "|" ? "\\|" : match)));
   }
 
-  /** 요소의 글을 한 줄로 — 안의 블록 경계와 줄바꿈은 띄어쓰기(제목 · 표의 칸). 줄 머리가 아니므로 줄 머리 표식은 이스케이프하지 않는다. */
-  private inlineText(node: PasteNode, context: Context): string {
+  /**
+   * 요소의 글을 한 줄로 — 안의 블록 경계와 줄바꿈은 띄어쓰기(제목 · 표의 칸). 줄 머리가 아니므로 줄 머리 표식은 이스케이프하지 않는다.
+   * `breaks`면(표의 칸) `<br>` 자리에 `cellBreak`를 둔다(`cellBreaks`가 `<br>`로).
+   */
+  private inlineText(node: PasteNode, context: Context, breaks = false): string {
     const runs: Run[] = [];
     const visit = (child: PasteNode, outer: Context): void => {
       if (child.nodeType === TEXT) {
-        runs.push({ kind: "text", text: child.nodeValue ?? "", style: styleOf(outer) });
+        const text = child.nodeValue ?? "";
+        runs.push({ kind: "text", text: breaks ? text.replaceAll(cellBreak, "") : text, style: styleOf(outer) });
         return;
       }
       if (child.nodeType !== ELEMENT) return;
@@ -292,6 +299,10 @@ class Converter {
       if (tag === "img") {
         const markdown = image(child);
         if (markdown) runs.push({ kind: "image", markdown, style: styleOf(inner) });
+        return;
+      }
+      if (breaks && tag === "br") {
+        runs.push({ kind: "text", text: cellBreak, style: styleOf(outer) });
         return;
       }
       const gap = tag === "br" || CONTAINERS.has(tag) || BLOCKS.has(tag);
@@ -807,6 +818,15 @@ function image(node: PasteNode): string | null {
   if (!/^https?:\/\//i.test(src)) return null;
   const alt = (attr(node, "alt") ?? "").replace(/[\s\u00a0]+/g, " ").trim().replace(/[[\]\\]/g, "\\$&");
   return `![${alt}](${safeHref(src)})`;
+}
+
+/** 칸 안의 `<br>` 자리 — 글을 이스케이프하는 동안 지나가게 쓰지 않는 글자(사용 영역 U+E000)로 두었다가 `cellBreaks`가 `<br>`로. macOS판 `RichPaste.cellBreak`. */
+const cellBreak = "\uE000";
+
+/** `cellBreak`를 `<br>`로. 칸의 맨 앞 · 맨 끝의 것과 그 옆의 빈칸은 뗀다(`<td><br>글</td>`). */
+function cellBreaks(text: string): string {
+  if (!text.includes(cellBreak)) return text;
+  return text.replace(/^[ \uE000]+|[ \uE000]+$/g, "").replace(/ *\uE000 */g, "<br>");
 }
 
 function alignOf(cell: PasteNode): string {

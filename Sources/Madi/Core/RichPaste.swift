@@ -356,17 +356,19 @@ public enum RichPaste {
         /// 칸 안의 글 한 줄 — 칸 안의 문단 · 줄바꿈은 띄어쓰기로. `|`는 칸을 나누지 않게
         /// (코드 조각 안은 마디의 표가 나누지 않는다).
         func cellText(_ cell: HTMLElement, _ context: Context) -> String {
-            RichPaste.escapingPipesOutsideCode(inlineText(cell, context))
+            RichPaste.cellBreaks(RichPaste.escapingPipesOutsideCode(inlineText(cell, context, breaks: true)))
         }
 
         /// 요소의 글을 한 줄로 — 안의 블록 경계와 줄바꿈은 띄어쓰기(제목 · 표의 칸). 줄 머리가 아니므로
-        /// 줄 머리 표식은 이스케이프하지 않는다.
-        func inlineText(_ node: HTMLElement, _ context: Context) -> String {
+        /// 줄 머리 표식은 이스케이프하지 않는다. `breaks`면(표의 칸) `<br>` 자리에 `cellBreak`를 둔다 — 칸 안의 `<br>`은 마디의
+        /// 격자가 줄을 바꾸는 자리라 마디에서 복사한 표가 그대로 돌아온다. 칸 안의 문단 경계는 전처럼 띄어쓰기.
+        func inlineText(_ node: HTMLElement, _ context: Context, breaks: Bool = false) -> String {
             var runs: [Run] = []
             func visit(_ child: HTMLNode, _ outer: Context) {
                 switch child {
                 case let .text(text):
-                    runs.append(.text(text, outer.style))
+                    runs.append(.text(breaks ? text.replacingOccurrences(of: RichPaste.cellBreak, with: "") : text,
+                                      outer.style))
                 case let .element(element):
                     let tag = element.tag
                     if RichPaste.skip.contains(tag) || RichPaste.hidden(element) { return }
@@ -375,6 +377,10 @@ public enum RichPaste {
                         if let markdown = RichPaste.image(element) {
                             runs.append(.image(markdown, inner.style))
                         }
+                        return
+                    }
+                    if breaks, tag == "br" {
+                        runs.append(.text(RichPaste.cellBreak, outer.style))
                         return
                     }
                     let gap = tag == "br" || RichPaste.containers.contains(tag) || RichPaste.blocks.contains(tag)
@@ -806,6 +812,17 @@ public enum RichPaste {
     /// 글 속의 마크다운 표식 글자 — 뜻이 생길 때만 `\`를 붙인다(마디의 편집기는 `\`를 감추지 않는다).
     /// 양옆이 공백인 `*`(`5 * 3`), 낱말 속의 `_`(`snake_case`), 한 개짜리 `~`(`3~5개`), 문장 부호가
     /// 뒤따르지 않는 `\`(`C:\Users`)는 그대로.
+    /// 칸 안의 `<br>` 자리 — 글을 이스케이프하는 동안 지나가게 쓰지 않는 글자(사용 영역 U+E000)로 두었다가 `cellBreaks`가 `<br>`로.
+    static let cellBreak = "\u{E000}"
+
+    /// `cellBreak`를 `<br>`로. 칸의 맨 앞 · 맨 끝의 것과 그 옆의 빈칸은 뗀다(`<td><br>글</td>`).
+    static func cellBreaks(_ text: String) -> String {
+        guard text.contains(cellBreak) else { return text }
+        let pattern = "^[ \(cellBreak)]+|[ \(cellBreak)]+$"
+        let trimmed = text.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+        return trimmed.replacingOccurrences(of: " *\(cellBreak) *", with: "<br>", options: .regularExpression)
+    }
+
     static func escapeInline(_ text: String) -> String {
         let chars = Array(text)
         var out = ""

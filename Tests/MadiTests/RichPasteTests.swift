@@ -96,6 +96,19 @@ final class RichPasteTests: XCTestCase {
         ].joined(separator: "\n"))
     }
 
+    /// 표 칸의 `<br>`은 `<br>` — 마디의 격자가 그 자리에서 줄을 바꾼다(마디에서 복사한 표가 그대로 돌아온다). 칸 앞뒤의 것은
+    /// 떼고, 글로 쓴 `<br>`(`&lt;br&gt;`)은 이스케이프한 글자, 칸 안의 문단은 전처럼 띄어쓰기. Windows판 시험과 같은 사례.
+    func testTableCellBreaksStayBreaks() {
+        let head = "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr>"
+        func row(_ cells: String) -> String? {
+            paste("\(head)\(cells)</tr></tbody></table>")?.components(separatedBy: "\n").dropFirst(2).first
+        }
+        XCTAssertEqual(row("<td>한 줄<br>두 줄</td><td>x</td>"), "| 한 줄<br>두 줄 | x |")
+        XCTAssertEqual(row("<td><br>글 <br/> 둘<br></td><td><b>굵게<br>이어서</b></td>"), "| 글<br>둘 | **굵게<br>이어서** |")
+        XCTAssertEqual(row("<td>&lt;br&gt; 글자</td><td><p>첫 문단</p><p>둘째</p></td>"), "| \\<br> 글자 | 첫 문단 둘째 |")
+        XCTAssertEqual(paste("<p><b>한 줄</b><br>두 줄</p>"), "**한 줄**\n두 줄", "칸 밖(문단)의 `<br>`은 전처럼 줄바꿈")
+    }
+
     /// 웹 페이지 — 제목 · 인라인 코드 · 코드 블록(언어는 GitHub의 클래스에서) · 인용 · 할 일 · 구분선 · 그림.
     /// 뜻이 생기는 글자만 이스케이프한다: `*.md`의 `*`는 붙이고 `5 * 3` · `snake_case` · `C:\Users` · `3~5개`는 그대로.
     func testWebPageConstructs() {

@@ -58,6 +58,35 @@ public struct MarkdownTable: Equatable {
         column < alignments.count ? alignments[column] : .none
     }
 
+    // MARK: 칸 안의 줄바꿈
+
+    /// 칸 안의 줄바꿈 태그(`<br>` · `<br/>` · `<br />`, 대소문자 상관없이)의 자리. 격자는 그 자리에서 줄을 바꾸고, 보이는 대로
+    /// 복사하면 글은 빈칸 · HTML은 `<br>`이다(Windows판 `inlineHtml`의 `lineBreaks`와 같은 규칙). GFM은 칸 안에서 줄을 바꿀 길이
+    /// 이것뿐이라 문서들이 흔히 쓰고 GitHub도 줄을 바꿔 보인다. 코드 조각 안의 것과 `\<br>`(이스케이프 — 글자)은 빼고, 다른
+    /// 태그(`<br onclick=…>`도)는 글로 둔다.
+    public static func lineBreaks(in text: NSString, range: NSRange) -> [NSRange] {
+        guard range.length > 0, NSMaxRange(range) <= text.length else { return [] }
+        let tags = lineBreakTag.matches(in: text as String, range: range).map(\.range)
+        guard !tags.isEmpty else { return [] }
+        let code = MarkdownSyntax().scanInline(in: text, range: range).filter { $0.kind == .code }.map(\.range)
+        return tags.filter { tag in
+            !code.contains { NSIntersectionRange($0, tag).length > 0 } && !isEscaped(tag.location, in: text, from: range.location)
+        }
+    }
+
+    private static let lineBreakTag = try! NSRegularExpression(pattern: #"<br\s*/?>"#, options: [.caseInsensitive])
+
+    /// 바로 앞의 `\`가 홀수 개면 이스케이프된 글자다.
+    private static func isEscaped(_ index: Int, in text: NSString, from start: Int) -> Bool {
+        var count = 0
+        var at = index - 1
+        while at >= start, text.character(at: at) == 0x5C {
+            count += 1
+            at -= 1
+        }
+        return count % 2 == 1
+    }
+
     // MARK: 묶어 읽기
 
     /// 스캔된 줄에서 이어진 표 블록들을 뽑는다.

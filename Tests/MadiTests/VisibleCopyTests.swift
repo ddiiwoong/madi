@@ -63,6 +63,12 @@ final class VisibleCopyTests: XCTestCase {
                        + "<td style=\"\(cell);text-align:right\"></td>"
                        + "<td style=\"\(cell);text-align:center\"></td></tr></tbody></table>",
                        "`\\|`의 `\\`는 남는다 — 마디의 격자도 그 글자를 그린다(Windows판은 뗀다)")
+        // 칸 안의 `<br>`은 줄바꿈(격자와 같다), 코드 안의 것 · `\<br>`(이스케이프)은 글. 칸 밖의 `<br>`은 전처럼 글.
+        XCTAssertEqual(html("| a |\n|---|\n| 한 줄<br>두 줄 `<br>` \\<br> |"),
+                       "<table style=\"border-collapse:collapse\"><thead><tr><th style=\"\(cell)\">a</th></tr></thead>"
+                       + "<tbody><tr><td style=\"\(cell)\">한 줄<br>두 줄 <code style=\"\(mono)\">&lt;br&gt;</code> \\&lt;br&gt;</td>"
+                       + "</tr></tbody></table>")
+        XCTAssertEqual(html("문단의 <br> 글"), "<p>문단의 &lt;br&gt; 글</p>")
     }
 
     /// 안전 — 문서 안의 HTML은 글로만, 스크립트 · `data:` 주소는 링크가 아니고, 그림은 웹 주소만.
@@ -92,7 +98,7 @@ final class VisibleCopyTests: XCTestCase {
             "3. 셋", "4. 넷", "",
             "> 인용 **굵게**", "",
             "```js", "let a = 1 < 2", "```", "",
-            "| 이름 | 수 |", "| :--- | ---: |", "| a | 1 |", "",
+            "| 이름 | 수 |", "| :--- | ---: |", "| a | 1 |", "| 한 줄<br>두 줄 | **굵게<br>이어서** |", "",
             "---", "", "마지막",
         ].joined(separator: "\n")
         XCTAssertEqual(RichPaste.markdown(fromHTML: MarkdownHTML.html(ofMarkdown: source)), source)
@@ -116,6 +122,9 @@ final class VisibleCopyTests: XCTestCase {
         XCTAssertEqual(visible("앞\n\n```js\nlet a = `b` ** 2\n```\n\n뒤"), "앞\n\nlet a = `b` ** 2\n\n뒤",
                        "울타리 줄은 언어 이름까지 통째로 빠진다")
         XCTAssertEqual(visible("| 이름 | **수** |\n| :--- | ---: |\n| a | 1 |\n\n끝"), "이름\t수\na\t1\n\n끝")
+        XCTAssertEqual(visible("| 항목 | 내용 |\n|---|---|\n| 첫째 | 한 줄<br>두 줄 |\n| 둘 | **하나<br/>둘** `<br>` |"),
+                       "항목\t내용\n첫째\t한 줄 두 줄\n둘\t하나 둘 <br>",
+                       "칸 안의 `<br>`은 격자에서 줄바꿈 — 글로는 빈칸 하나(줄바꿈이면 탭으로 나눈 행이 끊긴다)")
         XCTAssertEqual(visible("![고양이](a.png)\n\n글 안 ![작은](b.png) 그림"), "고양이\n\n글 안 작은 그림")
         XCTAssertEqual(visible("$$\nx^2\n$$\n\n```mermaid\ngraph TD; A-->B\n```"), "x^2\n\ngraph TD; A-->B")
     }

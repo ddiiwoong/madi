@@ -85,9 +85,21 @@ public enum MarkdownVisibleText {
                 guard NSMaxRange(row.range) > range.location, row.range.location < NSMaxRange(range) else {
                     continue
                 }
-                rows.append(row.cells
-                    .map { cutter.text(in: $0).trimmingCharacters(in: .whitespaces) }
-                    .joined(separator: "\t"))
+                // 칸 안의 `<br>`은 격자에서 줄바꿈 — 글로는 빈칸 하나(줄바꿈이면 탭으로 나눈 행이 끊긴다). 자르개로 자르지 않고
+                // 조각을 잇는다 — 자르개에 넣은 글은 아래에서 표 전체를 바꿔도 남아 표 뒤에 붙었다.
+                func cellText(_ cell: NSRange) -> String {
+                    var pieces: [String] = []
+                    var at = cell.location
+                    for tag in MarkdownTable.lineBreaks(in: text, range: cell) {
+                        pieces.append(cutter.text(in: NSRange(location: at, length: tag.location - at)))
+                        at = NSMaxRange(tag)
+                    }
+                    pieces.append(cutter.text(in: NSRange(location: at, length: NSMaxRange(cell) - at)))
+                    return pieces.joined(separator: " ")
+                        .replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
+                        .trimmingCharacters(in: .whitespaces)
+                }
+                rows.append(row.cells.map(cellText).joined(separator: "\t"))
             }
             cutter.cut(span.location, NSMaxRange(span), rows.isEmpty ? nil : rows.joined(separator: "\n"))
         }

@@ -55,6 +55,9 @@ test("표 칸 — `<br>`(· `<br/>` · `<br />`)만 줄바꿈, 다른 태그와 
   assert.equal(inlineHtml("`<br>` <b>x</b> <br onclick=y>", { lineBreaks: true }), "<code>&lt;br&gt;</code> &lt;b&gt;x&lt;/b&gt; &lt;br onclick=y&gt;");
   // 앞머리 값(옵션 없이)은 전처럼 글이다.
   assert.equal(inlineHtml("a<br>b"), "a&lt;br&gt;b");
+  // `\<br>`은 이스케이프한 글자(붙여 넣은 글의 `<br>`이 이렇게 들어온다) — 줄바꿈이 아니고 `\`도 보이지 않는다. `\\<br>`은 `\` 다음 줄바꿈.
+  assert.equal(inlineHtml("a\\<br>b \\<x\\>", { lineBreaks: true }), "a&lt;br&gt;b &lt;x&gt;");
+  assert.equal(inlineHtml("a\\\\<br>b", { lineBreaks: true }), "a\\<br>b");
 });
 
 test("앞머리 — macOS판과 같은 규칙", () => {
