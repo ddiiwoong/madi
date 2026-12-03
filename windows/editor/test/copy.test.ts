@@ -47,6 +47,10 @@ test("서식 복사 — 표: 머리 · 맞춤 · 빈 칸 · 칸 안의 서식과
     + `<th style="${cell};text-align:center">비고</th></tr></thead><tbody><tr><td style="${cell};text-align:left"><strong>a</strong></td>`
     + `<td style="${cell};text-align:right">1</td><td style="${cell};text-align:center">x | y</td></tr><tr><td style="${cell};text-align:left">b</td>`
     + `<td style="${cell};text-align:right"></td><td style="${cell};text-align:center"></td></tr></tbody></table>`);
+  // 칸 안의 `<br>`은 줄바꿈(화면과 같다), 코드 안의 것은 글.
+  assert.equal(body("| a |\n|---|\n| 한 줄<br>두 줄 `<br>` |"),
+    `<table style="border-collapse:collapse"><thead><tr><th style="${cell}">a</th></tr></thead><tbody><tr><td style="${cell}">`
+    + `한 줄<br>두 줄 <code style="${mono}">&lt;br&gt;</code></td></tr></tbody></table>`);
 });
 
 test("서식 복사 — 안전: 문서의 HTML은 글로, 스크립트 · data 주소는 링크가 아니다, 그림은 웹 주소만", () => {
@@ -149,6 +153,9 @@ test("보이는 글 — 목록은 • · 번호 그대로, 할 일은 ☐ · ☑
 test("보이는 글 — 코드 블록은 울타리 줄 없이 코드만, 표는 탭과 줄, 그림은 설명 글, 수식 · 다이어그램은 원문, 앞머리는 없다", () => {
   assert.equal(visible("앞\n\n```js\nlet a = `b` ** 2\n```\n\n뒤"), "앞\n\nlet a = `b` ** 2\n\n뒤");
   assert.equal(visible("| 이름 | **수** |\n| :--- | ---: |\n| a \\| b | 1 |\n\n끝"), "이름\t수\na | b\t1\n\n끝");
+  // 칸 안의 `<br>`은 화면에서 줄바꿈 — 글로는 빈칸 하나(줄바꿈이면 탭으로 나눈 행이 끊긴다). 굵게 안의 것도, 코드 안의 `<br>`은 글.
+  assert.equal(visible("| 항목 | 내용 |\n|---|---|\n| 첫째 | 한 줄<br>두 줄 |\n| 둘 | **하나<br/>둘** `<br>` |"),
+    "항목\t내용\n첫째\t한 줄 두 줄\n둘\t하나 둘 <br>");
   assert.equal(visible("![고양이](a.png)\n\n글 안 ![작은](b.png) 그림"), "고양이\n\n글 안 작은 그림");
   assert.equal(visible("$$\nx^2\n$$\n\n```mermaid\ngraph TD; A-->B\n```"), "x^2\n\ngraph TD; A-->B");
   assert.equal(visible("---\ntitle: 글\n---\n본문 **굵게**"), "본문 굵게");

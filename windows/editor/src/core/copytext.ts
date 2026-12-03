@@ -104,6 +104,23 @@ export function visibleText(state: EditorState, from: number, to: number): strin
     if (block.kind === "frontmatter" || block.to <= from || block.from >= to) continue;
     switch (block.kind) {
       case "table": {
+        // 칸 안의 `<br>`은 화면에서 줄바꿈이다(`TableWidget`) — 글로는 빈칸 하나(줄바꿈은 탭으로 나눈 행을 끊는다).
+        const cellText = (cell: { from: number; to: number }) => {
+          let out = "";
+          let at = cell.from;
+          syntaxTree(state).iterate({
+            from: cell.from,
+            to: cell.to,
+            enter(node) {
+              if (node.name !== "HTMLTag" || node.from < at || node.to > cell.to) return undefined;
+              if (!/^<br\s*\/?>$/i.test(state.sliceDoc(node.from, node.to))) return undefined;
+              out += `${text(at, node.from)} `;
+              at = node.to;
+              return false;
+            },
+          });
+          return (out + text(at, cell.to)).replace(/ {2,}/g, " ");
+        };
         const rows: string[] = [];
         syntaxTree(state).iterate({
           from: block.from,
@@ -111,7 +128,7 @@ export function visibleText(state: EditorState, from: number, to: number): strin
           enter(node) {
             if (node.name !== "TableHeader" && node.name !== "TableRow") return undefined;
             if (node.to > from && node.from < to) {
-              rows.push(node.node.getChildren("TableCell").map((cell) => text(cell.from, cell.to).trim()).join("\t"));
+              rows.push(node.node.getChildren("TableCell").map((cell) => cellText(cell).trim()).join("\t"));
             }
             return false;
           },

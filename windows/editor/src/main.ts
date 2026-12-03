@@ -20,7 +20,7 @@ import { appendPiece } from "./core/append.ts";
 import { pageRule } from "./core/output.ts";
 import { highlighting, koreanPhrases, look, modeExtensions, reconfigure, reconfigureEnvironment, type Mode } from "./editor/setup.ts";
 import { linkAt, livePreview } from "./editor/preview.ts";
-import { blockReport, blockServices, forgetImages, type BlockEnv } from "./editor/blocks.ts";
+import { blockReport, blockServices, forgetImages, tableReport, type BlockEnv } from "./editor/blocks.ts";
 import { openingCaret } from "./core/blocks.ts";
 import { applyTheme, onSystemAppearanceChange } from "./editor/theme.ts";
 import { Picker, type PickItem } from "./editor/picker.ts";
@@ -1043,6 +1043,7 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         previewDecorations: plugin?.count ?? 0,
         text: view.state.sliceDoc(0, 2000),
         blocks: blockReport(view),
+        tables: tableReport(view),
         tasks: view.dom.querySelectorAll(".cm-md-task").length,
         picker: picker.report,
         formatBar: formatBar.report,
