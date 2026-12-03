@@ -127,13 +127,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
         "끝",
         "");
 
-    /// <summary>표 셋 — 글 칸을 넘는 열 열짜리(긴 한국어 낱말 · 긴 주소 · 짧은 칸), 칸 안의 <c>&lt;br&gt;</c>, 작은 표.</summary>
+    /// <summary>표 셋 — 칸 안의 <c>&lt;br&gt;</c>, 작은 표, 글 칸을 넘는 열 열짜리(긴 한국어 낱말 · 긴 주소 · 짧은 칸).</summary>
     private static readonly string TablesDocument = string.Join("\n",
         "# 표",
-        "",
-        "| 열1 | 열2 | 열3 | 열4 | 열5 | 열6 | 열7 | 열8 | 열9 | 열10 |",
-        "|---|---|---|---|---|---|---|---|---|---|",
-        "| 긴글자긴글자긴글자 | https://github.com/ddiiwoong/madi/releases/download/v0.1.5/Madi-0.1.5-windows-x64-setup.exe | 셋 | 넷 | 다섯 | 여섯 | 일곱 | 여덟 | 아홉 | 열 |",
         "",
         "| 항목 | 내용 |",
         "|---|---|",
@@ -142,6 +138,11 @@ internal sealed class SmokeRun(MainWindow window, string directory)
         "| 이름 | 값 |",
         "|---|---|",
         "| 하나 | 1 |",
+        "",
+        // 넓은 표는 끝에 — 캐럿을 끝에 두면 화면이 아래로 굴러, `tables.png`에 이 표와 가로 스크롤 막대가 찍힌다.
+        "| 열1 | 열2 | 열3 | 열4 | 열5 | 열6 | 열7 | 열8 | 열9 | 열10 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+        "| 긴글자긴글자긴글자 | https://github.com/ddiiwoong/madi/releases/download/v0.1.5/Madi-0.1.5-windows-x64-setup.exe | 셋 | 넷 | 다섯 | 여섯 | 일곱 | 여덟 | 아홉 | 열 |",
         "",
         "끝",
         "");
@@ -947,6 +948,32 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 new { hovered = Child(hovered, "codeCopy"), pressed, clipboard });
         });
 
+        // 5½. 표 — 열이 많아도 한국어가 음절마다 꺾이지 않는다(머리 칸 한 줄), 넘치는 표만 가로로 굴리고 글 칸은 창 폭 그대로, 칸 안의
+        // `<br>`은 줄바꿈(사용자 — "윈도우에서 표를 볼때 깨진다"). 전에는 열 열짜리 표의 열이 47px까지 좁아져 `열10`이 `열 / 1 / 0`으로 섰다. '블록' 앞에 둔다 — '모양'은 '블록'이 연
+        // 문서가 창에 있다고 본다(뒤에 두었더니 굵게를 다른 문서에 눌렀다).
+        await Scenario("표", async () =>
+        {
+            var path = Path.Combine(directory, "tables.md");
+            await File.WriteAllBytesAsync(path, Utf8(TablesDocument));
+            await window.LoadFileAsync(path);
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            var digest = await DigestUntil(message =>
+            {
+                var tables = Child(Child(message, "tables"), "tables");
+                return tables.ValueKind == JsonValueKind.Array && tables.GetArrayLength() == 3
+                    && tables.EnumerateArray().All(table => Number(table, "floors") == Number(table, "columns"));
+            });
+            var report = Child(digest, "tables");
+            var tables = Child(report, "tables").ValueKind == JsonValueKind.Array ? Child(report, "tables").EnumerateArray().ToList() : [];
+            Check("표 — 열 열짜리 표도 머리 칸이 한 줄(음절마다 꺾이지 않는다), 넘치는 표는 가로로 굴리고 글 칸은 창 폭 그대로",
+                tables.Count == 3 && Number(tables[2], "headerLines") == 1 && Flag(tables[2], "scrolls") && Flag(report, "editorFits"),
+                report);
+            Check("표 — 글 칸에 드는 표는 굴리지 않는다, 칸 안의 <br>은 줄바꿈",
+                tables.Count == 3 && !Flag(tables[0], "scrolls") && !Flag(tables[1], "scrolls") && Number(tables[0], "breaks") == 1,
+                report);
+            await Capture("tables.png");
+        });
+
         // 6. 블록 그림 — 앞머리 · 표 · 다이어그램 · 수식 둘 · 그림, 할 일 상자를 누르면 파일의 글자 하나가 바뀐다
         await Scenario("블록", async () =>
         {
@@ -1008,31 +1035,6 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Check("코드 복사 — 그림 블록 여섯 아래의 블록에서도 단추가 그 블록 안 오른쪽 위에, 누르면 그 블록의 코드가 클립보드에",
                 Flag(Child(below, "codeCopy"), "inside") && hostClipboard == hostCode && Field(hostPressed, "via") == "host",
                 new { below = Child(below, "codeCopy"), hostPressed, hostClipboard });
-        });
-
-        // 6¼. 표 — 열이 많아도 한국어가 음절마다 꺾이지 않는다(머리 칸 한 줄), 넘치는 표만 가로로 굴리고 글 칸은 창 폭 그대로, 칸 안의
-        // `<br>`은 줄바꿈(사용자 — "윈도우에서 표를 볼때 깨진다"). 전에는 열 열짜리 표의 열이 47px까지 좁아져 `열10`이 `열 / 1 / 0`으로 섰다.
-        await Scenario("표", async () =>
-        {
-            var path = Path.Combine(directory, "tables.md");
-            await File.WriteAllBytesAsync(path, Utf8(TablesDocument));
-            await window.LoadFileAsync(path);
-            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
-            var digest = await DigestUntil(message =>
-            {
-                var tables = Child(Child(message, "tables"), "tables");
-                return tables.ValueKind == JsonValueKind.Array && tables.GetArrayLength() == 3
-                    && tables.EnumerateArray().All(table => Number(table, "floors") == Number(table, "columns"));
-            });
-            var report = Child(digest, "tables");
-            var tables = Child(report, "tables").ValueKind == JsonValueKind.Array ? Child(report, "tables").EnumerateArray().ToList() : [];
-            Check("표 — 열 열짜리 표도 머리 칸이 한 줄(음절마다 꺾이지 않는다), 넘치는 표는 가로로 굴리고 글 칸은 창 폭 그대로",
-                tables.Count == 3 && Number(tables[0], "headerLines") == 1 && Flag(tables[0], "scrolls") && Flag(report, "editorFits"),
-                report);
-            Check("표 — 글 칸에 드는 표는 굴리지 않는다, 칸 안의 <br>은 줄바꿈",
-                tables.Count == 3 && !Flag(tables[1], "scrolls") && !Flag(tables[2], "scrolls") && Number(tables[1], "breaks") == 1,
-                report);
-            await Capture("tables.png");
         });
 
         // 6½. 모양 — 제목 막대(메뉴 막대 대신)와 서식 막대. 창째 찍는다(`design.png` — 제목 막대까지).
