@@ -4,7 +4,7 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { fullyParsed } from "./parsed.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { parseAlign, parseTable, splitRow } from "../src/core/table.ts";
+import { columnFloors, longestWordCap, parseAlign, parseTable, readableCharacters, splitRow } from "../src/core/table.ts";
 import { parseFrontMatter } from "../src/core/frontmatter.ts";
 import { fuzzyRank, fuzzyScore } from "../src/core/fuzzy.ts";
 import { clampSize, cssVariables, defaultSettings, normalizeSettings } from "../src/core/settings.ts";
@@ -28,6 +28,33 @@ test("표 — 칸 나누기 · 맞춤 · 열 수", () => {
   const table = parseTable(["| 이름 | 값 |", "|---|--:|", "| 하나 | 1 | 넘침 |", "| 둘 |"]);
   assert.deepEqual(table, { header: ["이름", "값"], align: [null, "right"], rows: [["하나", "1"], ["둘", ""]] });
   assert.equal(parseTable(["| a |"]), null);
+});
+
+test("표 — 열이 좁아질 수 있는 한: 제 폭보다 넓히지 않고, 글자 여섯 · 가장 긴 낱말(320px까지)보다 좁히지 않는다(macOS판 TableGrid)", () => {
+  assert.equal(readableCharacters, 6);
+  assert.equal(longestWordCap, 320);
+  // 글자 크기 15px — 글자 여섯은 90px.
+  assert.deepEqual(columnFloors(
+    [30, 400, 400, 900, 60],
+    [30, 40, 150, 700, 60],
+    15,
+  ), [
+    30, // 제 폭이 좁은 열(`열10` · `셋`)은 제 폭 그대로 — 넓히면 열이 짧은 표도 굴러야 한다
+    90, // 긴 글이지만 낱말이 짧다 — 글자 여섯
+    150, // 가장 긴 낱말이 글자 여섯보다 길다 — 그 낱말이 꺾이지 않게
+    320, // 주소처럼 아주 긴 낱말은 320px까지만, 그 너머는 칸 안에서 꺾인다
+    60,
+  ]);
+  // 머리보다 칸이 적게 잰 값이 와도(빈 열) 낱말 없음으로.
+  assert.deepEqual(columnFloors([200], [], 10), [60]);
+});
+
+test("표 칸 — `<br>`(· `<br/>` · `<br />`)만 줄바꿈, 다른 태그와 코드 안의 `<br>`은 글", () => {
+  assert.equal(inlineHtml("한 줄<br>두 줄<BR/>셋<br />넷", { lineBreaks: true }), "한 줄<br>두 줄<br>셋<br>넷");
+  assert.equal(inlineHtml("**굵게<br>이어서**", { lineBreaks: true }), "<strong>굵게<br>이어서</strong>");
+  assert.equal(inlineHtml("`<br>` <b>x</b> <br onclick=y>", { lineBreaks: true }), "<code>&lt;br&gt;</code> &lt;b&gt;x&lt;/b&gt; &lt;br onclick=y&gt;");
+  // 앞머리 값(옵션 없이)은 전처럼 글이다.
+  assert.equal(inlineHtml("a<br>b"), "a&lt;br&gt;b");
 });
 
 test("앞머리 — macOS판과 같은 규칙", () => {

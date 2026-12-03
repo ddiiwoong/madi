@@ -8,7 +8,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemir
 import { syntaxTree } from "@codemirror/language";
 import { renderedBlocks, type RenderedBlock } from "../core/blocks.ts";
 import type { FrontMatterField } from "../core/frontmatter.ts";
-import type { Table } from "../core/table.ts";
+import { columnFloors, type Table } from "../core/table.ts";
 import { inlineHtml } from "../core/inline.ts";
 import { holdChanged, revealedSelection } from "../core/reveal.ts";
 import { imageSource } from "../core/image.ts";
@@ -166,7 +166,7 @@ class TableWidget extends WidgetType {
     const table = document.createElement("table");
     const cell = (tag: "th" | "td", text: string, column: number) => {
       const element = document.createElement(tag);
-      element.innerHTML = inlineHtml(text);
+      element.innerHTML = inlineHtml(text, { lineBreaks: true });
       const align = this.table.align[column];
       if (align) element.style.textAlign = align;
       return element;
@@ -184,12 +184,60 @@ class TableWidget extends WidgetType {
     table.append(head, body);
     scroll.append(table);
     dom.append(scroll);
+    fitColumns(table, view);
     enterOnPress(dom, view);
     return dom;
   }
   override ignoreEvent(): boolean {
     return true;
   }
+}
+
+const rowHeightsChanged = {};
+
+/** 칸의 글 폭(여백 빼고) — 머리 줄의 칸마다, 곧 열마다. */
+function contentWidths(table: HTMLTableElement): number[] {
+  // clientWidth는 정수로 깎여 글이 실제 폭보다 좁게 잰다 — 그 폭을 한으로 두면 `열3`이 `열 / 3`으로 꺾였다. 소수까지 잰다.
+  return [...(table.rows[0]?.cells ?? [])].map((cell) => {
+    const style = getComputedStyle(cell);
+    const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"] as const;
+    return edges.reduce((width, edge) => width - (parseFloat(style[edge]) || 0), cell.getBoundingClientRect().width);
+  });
+}
+
+/**
+ * 열이 좁아질 수 있는 한(`columnFloors`)을 머리 줄의 칸에 `min-width`로 단다 — 브라우저의 표는 그보다 좁히지 않고, 다 합쳐 글 칸을 넘으면
+ * 그릇(`.md-table-scroll`)이 가로로 굴린다. 표를 잠깐 제 폭(한 줄로)과 가장 좁은 폭(낱말을 꺾지 않고)으로 놓아 잰다(style.css의
+ * `md-measure-*`). 값은 칸 글자 크기의 em이라 글자 크기를 바꿔도 맞는다. 앱에 든 글꼴이 아직이면 실린 뒤에 다시 잰다.
+ */
+function fitColumns(table: HTMLTableElement, view: EditorView): void {
+  const measure = () => view.requestMeasure({
+    key: table,
+    read: () => {
+      if (!table.isConnected || !table.rows[0]) return null;
+      table.classList.add("md-measure-natural");
+      const natural = contentWidths(table);
+      table.classList.replace("md-measure-natural", "md-measure-words");
+      const words = contentWidths(table);
+      table.classList.remove("md-measure-words");
+      // 잰 순간 글꼴이 아직 실리는 중이면(처음 쓰는 굵은 글꼴은 이 재기가 처음 부른다) 대신 글꼴로 잰 것이다 — 실린 뒤 다시. 확인 실행에서
+      // 그렇게 잰 한이 실제 글보다 0.5px 좁아 `열3`이 `열 / 3`으로 꺾였다.
+      if (document.fonts.status === "loading") void document.fonts.ready.then(measure);
+      const fontSize = parseFloat(getComputedStyle(table.rows[0].cells[0]!).fontSize) || 15;
+      // 올려서 1px 더 — em으로 옮기며 생기는 끝수 때문에 꼭 맞게 두면 마지막 글자가 다음 줄로 떨어진다.
+      return columnFloors(natural, words, fontSize).map((width) => (Math.ceil(width) + 1) / fontSize);
+    },
+    write: (floors) => {
+      if (!floors) return;
+      [...table.rows[0]!.cells].forEach((cell, column) => {
+        cell.style.minWidth = `${floors[column]!.toFixed(3)}em`;
+      });
+      // 행 높이가 바뀌었다 — 요청을 하나 더 두어 이 측정 고리가 한 번 더 돌며 블록 높이를 다시 재게 한다(빈 `requestMeasure()`는 고리를
+      // 잇지 않는다).
+      view.requestMeasure({ key: rowHeightsChanged, read: () => null });
+    },
+  });
+  measure();
 }
 
 class DiagramWidget extends WidgetType {
@@ -391,6 +439,33 @@ export const renderedBlockField = StateField.define<BlockState>({
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });
+
+/**
+ * 확인 실행이 보는 표 — 열 수, 그릇이 가로로 굴러야 하는지(`scrolls`), 머리 칸이 가장 많이 꺾인 줄 수(`headerLines` — 음절마다 꺾이면
+ * 늘어난다), 칸 안의 줄바꿈(`<br>`) 수, 좁아질 한을 단 머리 칸 수. `editorFits`는 글 칸이 표 때문에 창보다 넓어지지 않았는지.
+ */
+export function tableReport(view: EditorView): {
+  tables: { columns: number; scrolls: boolean; headerLines: number; breaks: number; floors: number }[];
+  editorFits: boolean;
+} {
+  const tables = [...view.dom.querySelectorAll<HTMLTableElement>(".md-table table")].map((table) => {
+    const head = [...(table.rows[0]?.cells ?? [])];
+    const lines = head.map((cell) => {
+      const style = getComputedStyle(cell);
+      const content = cell.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      return Math.round(content / (parseFloat(style.lineHeight) || 1));
+    });
+    const scroll = table.parentElement!;
+    return {
+      columns: head.length,
+      scrolls: scroll.scrollWidth > scroll.clientWidth + 1,
+      headerLines: Math.max(0, ...lines),
+      breaks: table.querySelectorAll("td br, th br").length,
+      floors: head.filter((cell) => cell.style.minWidth !== "").length,
+    };
+  });
+  return { tables, editorFits: view.contentDOM.getBoundingClientRect().width <= view.scrollDOM.clientWidth + 1 };
+}
 
 /** 확인 실행이 보는 것 — 그림으로 바꾼 블록 수(종류별) · 그린 상태. */
 export function blockReport(view: EditorView): { kinds: Record<string, number>; states: Record<string, number>; errors: string[] } {

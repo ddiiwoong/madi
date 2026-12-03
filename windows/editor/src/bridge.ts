@@ -152,6 +152,11 @@ export type EditorMessage =
       previewDecorations: number;
       text: string;
       blocks: { kinds: Record<string, number>; states: Record<string, number>; errors: string[] };
+      /** 그려진 표 — `editor/blocks.ts` `tableReport`. */
+      tables: {
+        tables: { columns: number; scrolls: boolean; headerLines: number; breaks: number; floors: number }[];
+        editorFits: boolean;
+      };
       tasks: number;
       picker: { open: boolean; placeholder: string; query: string; items: number; shown: string[] };
       /** 편집기 바탕 · 글자의 계산된 색 — 테마가 실제로 쓰였는가. */

@@ -5,7 +5,14 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-export function inlineHtml(source: string): string {
+/** 줄바꿈 태그 `<br>` · `<br/>` · `<br />`(이스케이프한 뒤의 꼴). */
+const escapedBreak = /&lt;br\s*\/?&gt;/gi;
+
+/**
+ * `lineBreaks`면 `<br>`(`<br/>` · `<br />`)만 줄바꿈으로 — 표 칸(`TableWidget`). GFM은 칸 안에서 줄을 바꿀 길이 이것뿐이라 문서들이 흔히
+ * 쓰고 GitHub도 줄을 바꿔 보인다. 다른 태그는 그대로 글이다. 코드 조각 안의 `<br>`은 글이다.
+ */
+export function inlineHtml(source: string, options: { lineBreaks?: boolean } = {}): string {
   // 코드 조각을 먼저 떼어 두어 그 안의 `*`가 꾸밈으로 읽히지 않게 한다.
   const codes: string[] = [];
   let text = source.replace(/`([^`]+)`/g, (_, code: string) => {
@@ -13,6 +20,7 @@ export function inlineHtml(source: string): string {
     return `\u0000${codes.length - 1}\u0000`;
   });
   text = escapeHtml(text);
+  if (options.lineBreaks) text = text.replace(escapedBreak, "<br>");
   text = text
     .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, (_, label: string, url: string) =>
       `<a class="cm-md-link" data-url="${url}">${label}</a>`)

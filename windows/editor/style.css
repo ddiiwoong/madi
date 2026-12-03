@@ -151,7 +151,9 @@ pre.md-block-error {
 }
 
 /* 표 — 둥근 테두리 안에 칸, 머리는 옅게 칠한다. 글 폭을 다 쓰고, 넓으면 옆으로 굴린다. */
-.md-table-scroll { overflow-x: auto; border-radius: 10px; }
+/* contain: inline-size — 그릇의 폭이 표에 따라 커지지 않게. 없으면 열의 좁아질 한(min-width)이 글 칸(.cm-content, flex 항목)까지 밀어
+   창보다 넓어졌다(700px 창에서 968px) — 넘치는 표는 그릇 안에서 굴러야 한다. */
+.md-table-scroll { overflow-x: auto; border-radius: 10px; contain: inline-size; }
 .md-table table {
   border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 0.95em; line-height: 1.5;
   border: 1px solid var(--md-table-line); border-radius: 10px; overflow: hidden;
@@ -159,7 +161,15 @@ pre.md-block-error {
 .md-table th, .md-table td {
   border-right: 1px solid var(--md-table-line); border-bottom: 1px solid var(--md-table-line);
   padding: 9px 16px; vertical-align: top; text-align: left;
+  /* 한국어는 낱말째 줄을 바꾸고(음절마다 꺾지 않는다), 열보다 긴 낱말(주소)만 칸 안에서 꺾는다. 열이 좁아질 수 있는 한은 머리 칸의
+     min-width(`editor/blocks.ts` fitColumns) — macOS판 TableGrid와 같은 규칙. */
+  word-break: keep-all; overflow-wrap: anywhere;
 }
+/* fitColumns가 재는 동안만 — 제 폭(칸의 글을 한 줄로)과 가장 좁은 폭(낱말을 꺾지 않고). */
+.md-table table.md-measure-natural { width: max-content; min-width: 0; }
+.md-table table.md-measure-natural :is(th, td) { white-space: nowrap; min-width: 0 !important; }
+.md-table table.md-measure-words { width: min-content; min-width: 0; }
+.md-table table.md-measure-words :is(th, td) { overflow-wrap: normal; min-width: 0 !important; }
 .md-table th:last-child, .md-table td:last-child { border-right: 0; }
 .md-table tbody tr:last-child td { border-bottom: 0; }
 .md-table th { background: var(--md-table-header-background); font-weight: 700; }
@@ -219,4 +229,6 @@ body.md-ctrl .cm-md-link, body.md-ctrl a[data-url] { cursor: pointer; }
   .cm-cursorLayer, .cm-selectionLayer, .cm-panels, .cm-gutters { display: none !important; }
   .md-block { break-inside: avoid; }
   .md-table-scroll { overflow: visible !important; }
+  /* 종이는 굴릴 수 없다 — 열의 좁아질 한을 풀어 표가 종이 폭에 들게(macOS판도 PDF · 프린트는 글 칸에 맞춘다). */
+  .md-table :is(th, td) { min-width: 0 !important; }
 }
