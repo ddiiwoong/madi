@@ -22,7 +22,7 @@ public static class Program
         var options = LaunchOptions.Parse(args);
         var smoke = options.SmokeDirectory is not null;
         // 확인 실행은 사용자의 설정 · 최근 문서를 건드리지 않는다 — 그 폴더 안에 따로.
-        MainWindow.Store = new SettingsStore(options.SmokeDirectory is { } directory
+        MainWindow.Store = new SettingsStore((options.SmokeDirectory ?? options.ProbeDirectory) is { } directory
             ? System.IO.Path.Combine(directory, "settings")
             : SettingsStore.DefaultFolder);
         MainWindow.SmokeMode = smoke;

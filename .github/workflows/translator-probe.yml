@@ -1,0 +1,76 @@
+# 확인만 — 마디 Windows판(WebView2)에서 Edge의 내장 번역(Translator API)이 열리는지. 가지 probe/webview2-translator에만 있고 머지하지 않는다.
+# 같은 스크립트(windows/probe/translator-probe.js)를 셋으로 돌린다: 마디 그대로 · 마디에 Chromium 기능 이름을 켜서 · Edge 브라우저(대조).
+name: translator-probe
+
+on:
+  push:
+    branches: ["probe/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: windows/editor/package-lock.json
+
+      - name: 편집기 묶기
+        working-directory: windows/editor
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 껍데기 빌드
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish windows/Madi.Windows/Madi.Windows.csproj -c Release -r win-x64 --self-contained true -o out/Madi
+
+      - name: 환경
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
+          "RAM GB: {0:N1}" -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+          Get-CimInstance Win32_VideoController | Select-Object Name, AdapterRAM | Format-List
+          foreach ($file in "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "C:\Program Files (x86)\Microsoft\EdgeWebView\Application") {
+            if (Test-Path $file) { Get-ChildItem $file -ErrorAction SilentlyContinue | Select-Object -First 5 Name, VersionInfo | Format-List }
+          }
+          Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue | Select-Object pv, name | Format-List
+
+      - name: 마디(WebView2) — 그대로
+        continue-on-error: true
+        run: ./windows/probe/run.ps1 -Name default
+
+      - name: 마디(WebView2) — Chromium 기능 이름을 켜서
+        continue-on-error: true
+        env:
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--enable-features=TranslationAPI,LanguageDetectionAPI,EdgeTranslationAPI,EdgeLanguageDetectionAPI"
+        run: ./windows/probe/run.ps1 -Name features
+
+      - name: Edge 브라우저 — 대조
+        continue-on-error: true
+        timeout-minutes: 25
+        run: node windows/probe/edge-probe.mjs "$env:RUNNER_TEMP/probe-edge"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: translator-probe
+          path: |
+            ${{ runner.temp }}/probe-*/translator.json

@@ -422,8 +422,8 @@ public sealed partial class MainWindow : Window
         {
             // 창마다 따로 띄우되 브라우저 프로세스는 함께 쓴다(같은 환경). 사용자 데이터는 exe 옆에 두지 않는다 —
             // Program Files에 설치하면 쓸 수 없다.
-            var dataFolder = smoke is not null
-                ? Path.Combine(options.SmokeDirectory!, "webview2-data")
+            var dataFolder = (options.SmokeDirectory ?? options.ProbeDirectory) is { } scratch
+                ? Path.Combine(scratch, "webview2-data")
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Madi", "WebView2");
             environment ??= CoreWebView2Environment.CreateAsync(null, dataFolder);
             await webView.EnsureCoreWebView2Async(await environment);
@@ -478,6 +478,36 @@ public sealed partial class MainWindow : Window
         Core.Navigate($"https://{AppHost}/index.html{query}");
     }
 
+    /// <summary>번역 API 확인 — 편집기 페이지(마디가 실제로 쓰는 https 가상 호스트)에서 스크립트를 사람의 누름으로(userGesture) 평가한다.
+    /// 모델을 처음 받을 때 사람의 누름이 있어야 하는 API다.</summary>
+    private async Task ProbeTranslatorAsync(string directory)
+    {
+        var output = Path.Combine(directory, "translator.json");
+        try
+        {
+            var script = await File.ReadAllTextAsync(Path.Combine(directory, "translator-probe.js"));
+            var version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            var reply = await Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new
+            {
+                expression = script,
+                awaitPromise = true,
+                returnByValue = true,
+                userGesture = true,
+            }));
+            await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
+            {
+                webView2 = version,
+                args = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"),
+                reply = JsonDocument.Parse(reply).RootElement,
+            }, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        }
+        catch (Exception error)
+        {
+            await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { probeError = $"{error.GetType().Name}: {error.Message}" }));
+        }
+        Close();
+    }
+
     private static bool IsAppUri(string uri) =>
         Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
         && parsed.Scheme == Uri.UriSchemeHttps
@@ -499,6 +529,11 @@ public sealed partial class MainWindow : Window
             {
                 case "ready":
                     editorReady = true;
+                    if (options.ProbeDirectory is { } probeDirectory)
+                    {
+                        await ProbeTranslatorAsync(probeDirectory);
+                        break;
+                    }
                     if (smoke is not null)
                     {
                         await smoke.RunAsync(message);
