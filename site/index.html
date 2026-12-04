@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마디(Madi) | 보는 화면에서 바로 고치는 마크다운 편집기</title>
+<meta name="description" content="macOS와 Windows의 마크다운 편집기입니다. 캐럿이 있는 줄만 표식이 보이고 나머지는 문서처럼 그려집니다. 저장되는 것은 쓴 마크다운 그대로입니다. 무료, 오픈 소스(MIT).">
+<!-- 주소는 모두 절대 URL(검색 · 공유 카드가 상대 주소를 풀지 않는다). 판 번호를 적지 않는다 — 받기 단추는 아래 스크립트가
+     GitHub의 최신 릴리스에서 채우고, 스크립트가 없으면 최신 릴리스 페이지로 간다. -->
+<link rel="canonical" href="https://ddiiwoong.github.io/madi/">
+<link rel="alternate" hreflang="ko" href="https://ddiiwoong.github.io/madi/">
+<link rel="alternate" hreflang="en" href="https://ddiiwoong.github.io/madi/en.html">
+<link rel="alternate" hreflang="x-default" href="https://ddiiwoong.github.io/madi/en.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="마디 Madi">
+<meta property="og:url" content="https://ddiiwoong.github.io/madi/">
+<meta property="og:title" content="마디(Madi) | 보는 화면에서 바로 고치는 마크다운 편집기">
+<meta property="og:description" content="캐럿이 있는 줄만 표식이 보이고 나머지는 문서처럼 그려집니다. macOS · Windows, 무료, 오픈 소스.">
+<meta property="og:image" content="https://ddiiwoong.github.io/madi/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="마디 앱 아이콘과 문구: 보는 화면에서 바로 고치는 마크다운 편집기">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "마디",
+  "alternateName": "Madi",
+  "description": "보는 화면에서 바로 고치는 마크다운 편집기. 캐럿이 있는 줄만 표식이 보이고 나머지는 문서처럼 그려집니다.",
+  "url": "https://ddiiwoong.github.io/madi/",
+  "image": "https://ddiiwoong.github.io/madi/icon.png",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS 14+, Windows 10, Windows 11",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "downloadUrl": "https://github.com/ddiiwoong/madi/releases/latest"
+}
+</script>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="wrap top">
+  <a class="brand" href="./"><img src="icon.png" alt="">마디</a>
+  <nav aria-label="언어 · 링크">
+    <a href="./" aria-current="page">한국어</a>
+    <a href="en.html">English</a>
+    <a href="https://github.com/ddiiwoong/madi/blob/master/docs/features.md">기능 안내</a>
+    <a href="https://github.com/ddiiwoong/madi">GitHub</a>
+  </nav>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="icon" src="icon.png" alt="마디 앱 아이콘">
+    <h1><span class="hash" aria-hidden="true">#</span>마디</h1>
+    <p class="tagline">보는 화면에서 바로 고치는 마크다운 편집기</p>
+    <p class="sub">소스 창과 미리보기 창이 따로 있지 않습니다. 캐럿이 있는 줄만 <code>**</code> · <code>#</code> 같은 표식이 보이고, 나머지 줄은 문서처럼 그려집니다. 저장되는 것은 언제나 쓴 마크다운 그대로입니다.</p>
+    <div class="badges">
+      <span class="badge" id="version-badge">최신 판</span>
+      <span class="badge">macOS 14+</span>
+      <span class="badge">Windows 10 · 11</span>
+      <span class="badge">무료 · 오픈 소스(MIT)</span>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" id="dl-mac" href="https://github.com/ddiiwoong/madi/releases/latest">macOS용 받기<small>DMG · Apple 실리콘 · Intel</small></a>
+      <a class="btn" id="dl-win" href="https://github.com/ddiiwoong/madi/releases/latest">Windows용 받기<small>설치 파일 · x64</small></a>
+    </div>
+    <div class="install-line">
+      <code class="cmd" id="brew-cmd">brew install --cask ddiiwoong/tap/madi</code>
+      <button class="copy-btn" type="button" data-copy="brew-cmd" data-copied="복사됨" hidden>복사</button>
+    </div>
+    <p class="small">공개 릴리스라 로그인 없이 받습니다. macOS판은 Developer ID로 서명하고 Apple 공증을 마쳤습니다.</p>
+    <figure class="showcase">
+      <img class="shot" src="images/macos-live-preview.png" width="1440" height="1497"
+           alt="마디 편집기. 캐럿이 있는 둘째 줄만 별표와 백틱이 흐리게 보이고, 나머지 줄은 제목 · 체크 상자 · 인용 막대 · 격자로 그린 표 · 색을 칠한 코드 블록으로 그려져 있다">
+      <figcaption>캐럿이 있는 둘째 줄만 원문이 보입니다. 그림은 실제 편집기로 그렸습니다.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2><span class="mark" aria-hidden="true">#</span>쓴 그대로 저장합니다</h2>
+      <p>마디는 문서를 다른 모델로 바꿨다가 다시 쓰지 않습니다. 화면은 원문 위에 꾸밈만 얹은 것이라, <strong>열고 저장만 해도 파일이 달라지는 일이 없습니다.</strong></p>
+      <p><kbd>⌘E</kbd>(Windows <kbd>Ctrl+E</kbd>)를 누르면 원본 보기로 바뀌어 쓴 원문이 그대로 보입니다.</p>
+    </div>
+    <figure>
+      <img class="shot" src="images/macos-source-view.png" width="1440" height="1188" loading="lazy"
+           alt="같은 문서의 원본 보기. 별표 · 샵 · 백틱 · 표의 세로 막대가 모두 원문 그대로 보인다">
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split reverse">
+    <div>
+      <h2><span class="mark" aria-hidden="true">#</span>표 · 다이어그램 · 수식</h2>
+      <p>표는 칸 안에서 줄을 바꾸는 격자로 그리고, 넓은 표는 그 표만 가로로 굴립니다. <code>```mermaid</code> 다이어그램과 <code>$$</code> 수식(KaTeX) 블록은 그림이 됩니다.</p>
+      <p>고치고 싶으면 그 블록에 캐럿을 넣으면 됩니다. 원문으로 돌아옵니다.</p>
+    </div>
+    <figure>
+      <img class="shot" src="images/macos-diagrams.png" width="1280" height="1188" loading="lazy"
+           alt="Mermaid 흐름도와 가우스 적분 수식이 그림으로 그려진 문서">
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>쓰는 동안 필요한 것</h2>
+    <p class="lead">마크다운을 외우지 않아도 되고, 다른 앱과 주고받을 때 서식이 깨지지 않게 했습니다.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>서식 막대와 단축키</h3>
+        <p>글을 고르면 위에 서식 막대가 뜹니다. 굵게 · 기울임 · 코드 · 링크 · 목록 · 표를 단추나 <kbd>⌘B</kbd> 같은 키로 넣고 다시 누르면 풉니다.</p>
+      </div>
+      <div class="card">
+        <h3>서식 있는 글 붙여 넣기</h3>
+        <p>Word · Google 문서 · 웹 페이지 · Excel에서 복사한 글이 마크다운으로 들어갑니다. 제목 · 목록 · 표 · 링크가 살아 있습니다.</p>
+      </div>
+      <div class="card">
+        <h3>보이는 대로 복사</h3>
+        <p>복사하면 표식 없는 글과 그 서식이 함께 갑니다. 메모장에는 글만, Word와 메일에는 굵게와 표가 그대로 붙습니다.</p>
+      </div>
+      <div class="card">
+        <h3>그림 붙여 넣기</h3>
+        <p>화면을 캡처해 붙이거나 그림을 끌어다 놓으면 문서 옆 <code>문서이름.assets</code> 폴더에 저장하고 그 자리에 넣습니다.</p>
+      </div>
+      <div class="card">
+        <h3>목록 이어 쓰기</h3>
+        <p>목록 · 인용 · 할 일에서 <kbd>Enter</kbd>를 누르면 다음 항목이 이어지고, <kbd>Tab</kbd>으로 들여씁니다. 할 일 상자는 눌러서 바꿉니다.</p>
+      </div>
+      <div class="card">
+        <h3>찾기 · 목차 · 빠른 열기</h3>
+        <p>문서 안 검색, 제목으로 만든 목차, 최근 문서와 폴더를 거르는 빠른 열기, 모든 명령을 부르는 명령 팔레트가 있습니다.</p>
+      </div>
+      <div class="card">
+        <h3>로그 따라 보기</h3>
+        <p>다른 곳에서 바뀐 파일을 저절로 다시 읽습니다. <code>.log</code>는 끝을 따라가며 보고, 고친 것이 있으면 섞지 않고 묻습니다.</p>
+      </div>
+      <div class="card">
+        <h3>테마 · 글꼴 · PDF</h3>
+        <p>테마 여덟(라이트 · 다크), 본문 · 코드 글꼴 고르기, 앱에 든 Pretendard. PDF와 프린트는 늘 흰 종이로 나갑니다.</p>
+      </div>
+      <div class="card">
+        <h3><code>madi://</code> 링크</h3>
+        <p>단축어 · 셸 · 다른 앱에서 문서를 줄 번호로 열거나, 새 글을 쓰거나, 끝에 덧붙입니다. 덧붙이기는 먼저 묻습니다.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>Windows에서도</h2>
+    <p class="lead">Windows판은 같은 규칙으로 따로 만든 앱입니다. 라이브 프리뷰 · 표와 다이어그램 · 서식 붙여넣기와 복사 · 그림 넣기 · 테마가 macOS판과 같습니다. 메모장처럼 메뉴 막대를 켜고 끌 수 있습니다. 번역은 아직 macOS판에만 있습니다.</p>
+    <figure>
+      <picture>
+        <source srcset="images/windows-dark.png" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="images/windows.png" width="1366" height="768" loading="lazy"
+             alt="Windows의 마디 창. 왼쪽에 목차, 가운데에 메타데이터 카드 · 알림 상자 · 할 일 목록 · 표가 그려진 문서">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>번역 <small style="font-size:15px;color:var(--text-faint);font-weight:500">macOS</small></h2>
+    <p class="lead">한국어와 20개가 넘는 언어 사이를 Apple 번역으로 옮깁니다. 키가 필요 없고 <strong>이 Mac 안에서</strong> 번역하므로 문서가 밖으로 나가지 않습니다. 코드 · 링크 · 굵게 같은 마크업은 지키고 글만 옮기며, 원문과 번역을 한 창에 나란히 볼 수 있습니다. macOS 26 이상이 필요합니다.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>자주 쓰는 키</h2>
+    <div class="table-wrap">
+      <table>
+        <tr><th>하려는 일</th><th>macOS</th><th>Windows</th></tr>
+        <tr><td>원본 보기</td><td><kbd>⌘E</kbd></td><td><kbd>Ctrl+E</kbd></td></tr>
+        <tr><td>찾기</td><td><kbd>⌘F</kbd></td><td><kbd>Ctrl+F</kbd></td></tr>
+        <tr><td>목차</td><td><kbd>⇧⌘O</kbd></td><td><kbd>Ctrl+Shift+O</kbd></td></tr>
+        <tr><td>빠른 열기</td><td><kbd>⌥⌘O</kbd></td><td><kbd>Ctrl+Alt+O</kbd></td></tr>
+        <tr><td>명령 팔레트</td><td><kbd>⇧⌘P</kbd></td><td><kbd>Ctrl+Shift+P</kbd></td></tr>
+        <tr><td>서식 없이 붙여 넣기</td><td><kbd>⌥⇧⌘V</kbd></td><td><kbd>Ctrl+Shift+V</kbd></td></tr>
+        <tr><td>따라 보기</td><td><kbd>⌥⌘L</kbd></td><td><kbd>Ctrl+Alt+L</kbd></td></tr>
+        <tr><td>번역</td><td><kbd>⇧⌘T</kbd></td><td>—</td></tr>
+      </table>
+    </div>
+    <p style="margin:14px 0 0;color:var(--text-dim);font-size:15px">전체 목록은 <a href="https://github.com/ddiiwoong/madi/blob/master/docs/features.md">기능 안내</a>에 있습니다.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>설치</h2>
+    <div class="table-wrap">
+      <table>
+        <tr><th></th><th>macOS</th><th>Windows</th></tr>
+        <tr><td>받기</td><td><a href="https://github.com/ddiiwoong/madi/releases/latest">최신 릴리스</a>의 DMG를 열고 마디를 응용 프로그램 폴더로 끌어 넣습니다. 또는 <code>brew install --cask ddiiwoong/tap/madi</code></td><td><a href="https://github.com/ddiiwoong/madi/releases/latest">최신 릴리스</a>의 <code>Madi-&lt;판&gt;-windows-x64-setup.exe</code>를 실행합니다. 관리자 권한 없이 사용자별로 깔립니다.</td></tr>
+        <tr><td>요구</td><td>macOS 14 이상 · Apple 실리콘과 Intel(유니버설)</td><td>Windows 10 · 11, x64(ARM64 PC는 x64 에뮬레이션) · Microsoft Edge WebView2 런타임</td></tr>
+        <tr><td>업데이트</td><td>하루 한 번 새 판을 확인하고, 받아 두었다가 마디를 끌 때 바꿔 넣습니다.</td><td>하루 한 번 새 판을 확인해 알립니다.</td></tr>
+        <tr><td>서명</td><td>Developer ID 서명 · Apple 공증 — 처음 열 때 경고가 없습니다.</td><td>설치 파일에 아직 서명이 없어 처음 실행하면 SmartScreen이 "Windows의 PC 보호"를 띄웁니다. <code>추가 정보</code> ▸ <code>실행</code>을 누릅니다.</td></tr>
+      </table>
+    </div>
+    <div class="note">
+      <strong>문서는 밖으로 나가지 않습니다.</strong> 마디가 스스로 보내는 요청은 새 판 확인(GitHub에 판을 묻는 요청 하나)뿐이고 설정에서 끌 수 있습니다. 문서에 적힌 원격 그림도 설정에서 켜기 전에는 받지 않습니다.
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>이름</h2>
+    <p class="lead" style="margin:0">순우리말 <strong>마디</strong> — 토막 · 이음매, "한 마디 하다"의 그 마디입니다. 마크다운 문서는 제목 · 문단 · 표 · 코드 블록이라는 마디의 줄이고, 이 앱은 그 마디를 다룹니다. 로마자로는 Madi라고 씁니다.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>마디 · macOS · Windows · <a href="https://github.com/ddiiwoong/madi/blob/master/LICENSE">MIT</a></span>
+    <span>
+      <a href="https://github.com/ddiiwoong/madi">저장소</a> ·
+      <a href="https://github.com/ddiiwoong/madi/releases">릴리스</a> ·
+      <a href="https://github.com/ddiiwoong/madi/blob/master/CHANGELOG.md">바뀐 점</a> ·
+      <a href="https://github.com/ddiiwoong/madi/issues">문의</a>
+    </span>
+  </div>
+</footer>
+
+<!-- 받기 단추 · 복사 단추. 외부 의존 없는 인라인 스크립트이고, 없거나 실패해도 쪽은 그대로 쓸 수 있다:
+     받기 단추는 최신 릴리스 페이지로 가고, 복사 단추는 숨은 채 명령은 한 번 눌러 전체가 골라진다(user-select: all).
+     GitHub API(로그인 없이, IP마다 시간에 60번)에서 맨 마지막 정식 판의 파일 주소를 읽어 단추에 바로 단다. -->
+<script>
+(function () {
+  "use strict";
+  var repo = "ddiiwoong/madi";
+  fetch("https://api.github.com/repos/" + repo + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (response) { return response.ok ? response.json() : null; })
+    .then(function (release) {
+      if (!release || !release.tag_name || !Array.isArray(release.assets)) return;
+      var prefix = "https://github.com/" + repo + "/releases/download/";
+      function find(test) {
+        for (var i = 0; i < release.assets.length; i++) {
+          var asset = release.assets[i];
+          if (test(asset.name) && String(asset.browser_download_url).indexOf(prefix) === 0) return asset.browser_download_url;
+        }
+        return null;
+      }
+      var mac = find(function (name) { return /^Madi-[\d.]+\.dmg$/.test(name); });
+      var win = find(function (name) { return /^Madi-[\d.]+-windows-x64-setup\.exe$/.test(name); });
+      if (mac) document.getElementById("dl-mac").href = mac;
+      if (win) document.getElementById("dl-win").href = win;
+      var badge = document.getElementById("version-badge");
+      if (badge && /^v?\d+(\.\d+)*$/.test(release.tag_name)) badge.textContent = release.tag_name.replace(/^v/, "") + " 판";
+    })
+    .catch(function () {});
+
+  var buttons = document.querySelectorAll(".copy-btn[data-copy]");
+  for (var i = 0; i < buttons.length; i++) {
+    (function (button) {
+      var target = document.getElementById(button.getAttribute("data-copy"));
+      if (!target || !navigator.clipboard) return;
+      button.hidden = false;
+      var label = button.textContent;
+      button.addEventListener("click", function () {
+        navigator.clipboard.writeText(target.textContent).then(function () {
+          button.textContent = button.getAttribute("data-copied");
+          setTimeout(function () { button.textContent = label; }, 1600);
+        }, function () {
+          var range = document.createRange();
+          range.selectNodeContents(target);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        });
+      });
+    })(buttons[i]);
+  }
+})();
+</script>
+</body>
+</html>
