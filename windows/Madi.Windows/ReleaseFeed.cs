@@ -55,8 +55,10 @@ public sealed record AvailableRelease(ReleaseVersion Version, string Tag, Uri Pa
 /// 받지 않는다, 하루 한 번). Windows판의 파일은 <c>Madi-&lt;판&gt;-windows-x64-setup.exe</c>(설치 파일, <c>installer/Madi.iss</c>)다 —
 /// macOS판만 낸 판에는 없으므로, 없으면 Windows판의 새 판이 아니다.
 ///
-/// 바꿔 넣기는 하지 않는다: macOS판은 받은 앱이 같은 개발자 팀의 서명인지로 진짜를 가리는데, Windows판은 아직 서명하지 않았다
-/// (Authenticode 인증서가 없다). macOS판도 서명하지 않은 빌드는 바꿔 넣지 않고 받는 페이지만 연다 — 같은 규칙이다.
+/// 받아서 깔기까지 한다(<see cref="Updates"/> · <see cref="UpdateDownload"/> · <see cref="UpdateInstall"/>). 받은 것이 진짜인지는
+/// <b>github.com의 이 저장소 릴리스에서 받았고, GitHub가 그 파일에 적어 둔 SHA-256(<c>digest</c>)과 같다</b>는 것으로 가린다 —
+/// 릴리스 페이지에서 사람이 직접 받는 것과 같은 수준이다. macOS판처럼 '같은 개발자 팀의 서명인지'는 보지 않는다: Windows판은
+/// 아직 서명하지 않았다(Authenticode 인증서가 없다). 그래서 체크섬이 없는 판은 깔지 않고 받는 페이지만 연다.
 /// </summary>
 public static class ReleaseFeed
 {

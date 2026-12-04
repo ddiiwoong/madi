@@ -96,6 +96,10 @@ export function catalog(context: CatalogContext): CatalogEntry[] {
     ...(context.packaged ? [] : [
       { id: "checkForUpdates", title: "업데이트 확인…", menu: "도움말" },
       { id: "toggleUpdateChecks", title: "하루 한 번 새 판 확인", menu: "도움말", checked: settings.checksForUpdates },
+      {
+        id: "toggleUpdateInstall", title: "새 판을 자동으로 받아 끌 때 설치", menu: "도움말",
+        checked: settings.installsUpdatesAutomatically,
+      },
     ]),
   ];
 }
@@ -133,6 +137,8 @@ export function settingsChange(settings: Settings, id: string, arg?: string): Se
       return papers.some(([value]) => value === arg) ? { ...settings, printPaper: arg as PrintPaper } : settings;
     case "toggleUpdateChecks":
       return { ...settings, checksForUpdates: !settings.checksForUpdates };
+    case "toggleUpdateInstall":
+      return { ...settings, installsUpdatesAutomatically: !settings.installsUpdatesAutomatically };
     case "toggleMenuBar":
       return { ...settings, showsMenuBar: !settings.showsMenuBar };
     default:

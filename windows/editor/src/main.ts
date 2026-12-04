@@ -162,7 +162,7 @@ for (const id of [
 for (const id of [
   "setTheme", "setAppearance", "setLineSpacing", "setDocumentWidth", "textBigger", "textSmaller", "textStandard",
   "setBodyFont", "setCodeFont", "toggleRemoteImages", "toggleFrontMatter",
-  "setPrintMargin", "setPrintOrientation", "setPrintPaper", "toggleUpdateChecks", "toggleMenuBar",
+  "setPrintMargin", "setPrintOrientation", "setPrintPaper", "toggleUpdateChecks", "toggleUpdateInstall", "toggleMenuBar",
 ]) {
   commands[id] = (arg) => {
     const next = settingsChange(settings, id, arg);
