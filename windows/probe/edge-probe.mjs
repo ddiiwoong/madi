@@ -65,8 +65,21 @@ const send = (method, params = {}) => new Promise((resolve) => {
   socket.send(JSON.stringify({ id, method, params }));
 });
 await sleep(2000);
-const reply = await send("Runtime.evaluate", { expression: script, awaitPromise: true, returnByValue: true, userGesture: true });
-write({ edge: version.Browser, userAgent: version["User-Agent"], reply });
+const evaluate = (expression, userGesture = true) =>
+  send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture });
+const reply = await evaluate(script);
+// 새 프로필은 번역 엔진(TranslateKit 구성 요소)을 뒤에서 받는다 — 3분 기다린 뒤 다시.
+await sleep(180000);
+const later = await evaluate(script);
+// 왜 안 되는지 — Edge가 스스로 보이는 진단 쪽.
+const internals = {};
+for (const url of ["edge://on-device-translation-internals", "edge://on-device-internals", "edge://components", "edge://version"]) {
+  await send("Page.navigate", { url });
+  await sleep(5000);
+  const text = await evaluate("document.body ? document.body.innerText.slice(0, 6000) : '(빈 쪽)'", false);
+  internals[url] = text?.result?.result?.value ?? text;
+}
+write({ edge: version.Browser, userAgent: version["User-Agent"], reply, later, internals });
 socket.close();
 browser.kill();
 server.close();

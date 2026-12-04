@@ -487,18 +487,23 @@ public sealed partial class MainWindow : Window
         {
             var script = await File.ReadAllTextAsync(Path.Combine(directory, "translator-probe.js"));
             var version = CoreWebView2Environment.GetAvailableBrowserVersionString();
-            var reply = await Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new
+            Task<string> Evaluate() => Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new
             {
                 expression = script,
                 awaitPromise = true,
                 returnByValue = true,
                 userGesture = true,
             }));
+            var reply = await Evaluate();
+            // 새 프로필은 번역 엔진을 뒤에서 받을 수 있다 — 3분 기다린 뒤 한 번 더.
+            await Task.Delay(TimeSpan.FromMinutes(3));
+            var later = await Evaluate();
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
             {
                 webView2 = version,
                 args = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"),
                 reply = JsonDocument.Parse(reply).RootElement,
+                later = JsonDocument.Parse(later).RootElement,
             }, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         }
         catch (Exception error)
