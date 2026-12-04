@@ -2,7 +2,8 @@
 #
 # 확인 실행(`Madi.exe --smoke`)은 시험 문서를 열어 편집기를 지나도 바이트가 그대로인지 견주고, 블록 그림(표 · Mermaid · KaTeX ·
 # 그림 · 앞머리) · 명령 팔레트 · 빠른 열기 · 한 번만 켜기 · madi:// · 설정(테마 · 다크) · PDF를 지나며 편집기 화면을 찍는다. 끝에 이 단계가
-# 화면 전체를 한 장 더 찍는다(창 테두리까지 — 마지막 화면은 GitHub 다크). 그 뒤 설치 파일을 만들어 깔고 지워 본다.
+# 화면 전체를 한 장 더 찍는다(창 테두리까지 — 마지막 화면은 GitHub 다크). 그 뒤 설치 파일을 만들어, 마디가 끌 때 스스로 깔 때와
+# 똑같은 인수로 조용히 깔고(/relaunch=1일 때만 켜지는지도), 다시 깔고 지워 본다.
 # 받을 것: Madi-windows-x64-setup(설치 파일), Madi-windows-x64(그대로 풀어 Madi.exe를 연다), smoke.
 name: windows
 
@@ -93,6 +94,49 @@ jobs:
           & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\out\Madi" "/DOutputDir=$PWD\out\installer" windows/installer/Madi.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC 실패 — $LASTEXITCODE" }
           Get-ChildItem out/installer | Select-Object Name, Length | Format-Table -AutoSize
+
+      # 마디가 끌 때 스스로 깔 때와 똑같이 — 확인 실행이 result.json에 적어 둔 그 인수로(`Madi.Windows/UpdateInstall.cs`)
+      # 조용히 깔고, 자리 · 판 번호를 본다. 그리고 /relaunch=1을 줄 때만 마디가 켜지는지 본다(Madi.iss의 [Run] WantsRelaunch).
+      # 여기서 깐 것은 다음 단계가 지운다.
+      - name: 업데이트 — 앱이 쓰는 인수로 조용히 설치 · 다시 켜기
+        run: |
+          $setup = (Get-ChildItem out/installer/*-setup.exe | Select-Object -First 1).FullName
+          $app = Join-Path $env:LOCALAPPDATA "Programs\Madi\Madi.exe"
+          $result = Get-Content (Join-Path $env:RUNNER_TEMP "smoke/result.json") -Raw -Encoding utf8 | ConvertFrom-Json
+          $log = Join-Path $env:RUNNER_TEMP "update-install.log"
+          # 앱이 쓰는 인수 그대로 — 기록 파일의 자리만 이 러너의 것으로 바꾼다.
+          $quiet = @($result.installArguments | ForEach-Object { if ($_ -like "/LOG=*") { "/LOG=$log" } else { $_ } })
+          $relaunch = @($result.installArgumentsRelaunch | ForEach-Object { if ($_ -like "/LOG=*") { "/LOG=$log" } else { $_ } })
+          if ($quiet.Count -lt 7) { throw "확인 실행이 설치 인수를 적지 않았다: $($quiet -join ' ')" }
+          if ($relaunch -notcontains "/relaunch=1") { throw "다시 켜는 인수가 없다: $($relaunch -join ' ')" }
+          if ($quiet -contains "/relaunch=1") { throw "조용히 깔 때는 다시 켜지 않아야 한다: $($quiet -join ' ')" }
+          Write-Host "조용히: $($quiet -join ' ')"
+
+          $installed = Start-Process -FilePath $setup -ArgumentList $quiet -PassThru -Wait
+          if ($installed.ExitCode -ne 0) { throw "조용한 설치 실패 — $($installed.ExitCode)" }
+          if (-not (Test-Path $app)) { throw "깔리지 않았다: $app" }
+          $version = (Select-Xml -Path windows/Madi.Windows/Madi.Windows.csproj -XPath "//Version").Node.InnerText
+          $installedVersion = (Get-Item $app).VersionInfo.ProductVersion
+          Write-Host "깐 자리: $app · 판 $installedVersion (빌드 $version)"
+          if (-not $installedVersion.StartsWith($version)) { throw "판 번호가 다르다: $installedVersion ≠ $version" }
+          # 레지스트리의 InstallLocation — 앱이 '설치 파일로 깐 마디인가'를 이 값으로 가린다(UpdateInstall.IsSameFolder).
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0D6A52-3C1B-4E5B-9D7A-2A9E1C4B8F31}_is1"
+          $location = (Get-ItemProperty $key -ErrorAction SilentlyContinue).InstallLocation
+          Write-Host "InstallLocation: $location"
+          if ($location.TrimEnd('\') -ne (Split-Path $app -Parent)) { throw "InstallLocation이 깐 자리와 다르다: $location" }
+          if (Get-Process Madi -ErrorAction SilentlyContinue) { throw "조용히 깔았는데 마디가 켜졌다" }
+
+          # /relaunch=1 — 설치가 끝난 뒤 마디가 켜진다. 켜지면 바로 끈다(편집기를 띄우기 전에).
+          $again = Start-Process -FilePath $setup -ArgumentList $relaunch -PassThru -Wait
+          if ($again.ExitCode -ne 0) { throw "다시 켜는 설치 실패 — $($again.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(30)
+          while (-not (Get-Process Madi -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          $running = Get-Process Madi -ErrorAction SilentlyContinue
+          if (-not $running) { throw "/relaunch=1인데 마디가 켜지지 않았다" }
+          Write-Host "다시 켜짐: PID $($running.Id -join ', ')"
+          $running | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          if (Test-Path $log) { Get-Content $log -Tail 20 }
 
       # 깐 대로 놓였는지(파일 · madi:// · 연결 프로그램 · 기본 앱 목록) 보고, 지우면 그 항목이 다 없어지는지 본다.
       - name: 설치 · 지우기 확인

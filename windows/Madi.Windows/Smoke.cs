@@ -32,6 +32,8 @@ namespace Madi;
 /// <item>모양 — 서식 막대가 뜨고 누르면 고치는지, 제목 막대가 끌기 · 누르기 · 크기 바꾸기를 맞게 답하는지, 최대화해도 단추가 화면 안인지
 /// (<c>design.png</c>)</item>
 /// <item>설정 — 테마 · 다크 · 글자 크기가 편집기와 제목 막대에 쓰이고 <c>settings.json</c>에 남는지(<c>blocks-dark.png</c> · <c>design-dark.png</c>)</item>
+/// <item>업데이트 — 받아 둔 설치 파일을 끌 때 어떤 명령으로 돌리는지, '지금 설치'만 <c>/relaunch=1</c>을 붙이는지, 켤 때 받아 둔
+/// 폴더를 비우는지. 받기는 지나가지 않는다(github.com 밖으로 가는 길을 확인 실행용으로 열지 않았다)</item>
 /// <item>PDF — 다크에서 내보내도 흰 종이 · 문서 전체(쪽 수), 끝나면 다크로 돌아오는지(<c>output.png</c> · <c>export.pdf</c>, 마지막 화면)</item>
 /// </list>
 /// CI(<c>.github/workflows/windows.yml</c>)가 이것을 돌린다. 처음 다섯 문서는 <c>windows/editor/test/cases.ts</c>와 같은 바이트다.
@@ -337,6 +339,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
         var ok = true;
         var cases = new List<object>();
         var scenarios = new List<object>();
+        // 설치 파일을 조용히 돌릴 인수 — CI가 result.json에서 읽어 정말 깔아 본다('업데이트' 장면이 채운다).
+        string[] installArguments = [];
+        string[] installArgumentsRelaunch = [];
 
         void Check(string name, bool pass, object? detail = null)
         {
@@ -1387,7 +1392,84 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             WindowFrame.Capture(window, Path.Combine(directory, "design-dark.png"));
         });
 
-        // 10. PDF — 다크에서 내보내도 흰 종이 · 문서 전체. 끝나면 다크로 돌아온다. 마지막 화면.
+        // 10. 업데이트 — 받아 둔 것을 끌 때 깐다. 받기는 지나가지 않는다(github.com 밖으로 나가는 길을 확인 실행용으로 열지
+        // 않는다 — 허용 목록은 실제 앱과 똑같다). 설치 프로그램을 돌리는 자리만 갈아 끼워(`Updates.LaunchOverride`) 어떤
+        // 명령이 나가는지 본다. CI(.github/workflows/windows.yml)가 아래 `installArguments`를 그대로 써서 정말 깔아 본다.
+        await Scenario("업데이트", async () =>
+        {
+            var updates = Path.Combine(directory, "updates");
+            Directory.CreateDirectory(updates);
+            var installer = Path.Combine(updates, ReleaseFeed.InstallerName("v9.9.9"));
+            await File.WriteAllBytesAsync(installer, Utf8("설치 파일인 척하는 바이트\n"));
+            var old = Path.Combine(updates, ReleaseFeed.InstallerName("v9.9.8"));
+            await File.WriteAllBytesAsync(old, Utf8("지난번에 받다 만 것\n"));
+            var version = ReleaseVersion.Parse("9.9.9")!;
+
+            // 받기가 지나갈 수 있는 곳은 확인 실행에서도 그대로다 — 가짜 피드로 가는 길을 열지 않았다.
+            Check("업데이트 — 받기는 github.com과 GitHub가 넘기는 두 곳만 지난다(확인 실행도 같다)",
+                UpdateDownload.IsAllowedHop(new Uri("https://github.com/ddiiwoong/madi/releases/download/v9.9.9/x.exe"))
+                && UpdateDownload.IsAllowedHop(new Uri("https://release-assets.githubusercontent.com/x"))
+                && !UpdateDownload.IsAllowedHop(new Uri("https://evil.example/x.exe"))
+                && !UpdateDownload.IsAllowedHop(new Uri("http://github.com/x.exe")),
+                UpdateDownload.AllowedHosts);
+
+            ProcessStartInfo? launched = null;
+            Updates.LaunchOverride = info =>
+            {
+                launched = info;
+                return true;
+            };
+            try
+            {
+                // (가) 저절로 받아 둔 것 — 끌 때 조용히 깔고 다시 켜지 않는다.
+                MainWindow.Store.SetHostText("installedUpdate", null);
+                Updates.SetPendingForTesting(new PreparedUpdate(version, "v9.9.9", installer));
+                Updates.InstallOnExit();
+                var quiet = launched;
+                Check("업데이트 — 끌 때 받아 둔 설치 파일을 조용히 돌린다(다시 켜지 않는다)",
+                    quiet?.FileName == installer
+                    && quiet.ArgumentList.SequenceEqual(UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: false))
+                    && MainWindow.Store.HostText("installedUpdate") == "9.9.9"
+                    && Updates.Pending is null,
+                    new { quiet?.FileName, arguments = quiet?.ArgumentList, notice = MainWindow.Store.HostText("installedUpdate") });
+
+                // (나) '지금 설치'를 누른 지 5분 안 — 설치가 끝나면 마디를 다시 켠다. 그때는 알릴 것을 적지 않는다(켜진 판이 보인다).
+                MainWindow.Store.SetHostText("installedUpdate", null);
+                launched = null;
+                Updates.SetPendingForTesting(new PreparedUpdate(version, "v9.9.9", installer) { RequestedAt = DateTimeOffset.UtcNow });
+                Updates.InstallOnExit();
+                var now = launched;
+                Check("업데이트 — '지금 설치'는 /relaunch=1을 붙인다(Madi.iss의 [Run]이 이때만 켠다)",
+                    now?.ArgumentList.Contains(UpdateInstall.RelaunchParameter) == true
+                    && now.ArgumentList.SequenceEqual(UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: true))
+                    && MainWindow.Store.HostText("installedUpdate") is null,
+                    new { arguments = now?.ArgumentList, notice = MainWindow.Store.HostText("installedUpdate") });
+
+                // (다) 받아 둔 것이 없으면 아무것도 돌리지 않는다.
+                launched = null;
+                Updates.InstallOnExit();
+                Check("업데이트 — 받아 둔 것이 없으면 아무것도 돌리지 않는다", launched is null, launched?.FileName);
+            }
+            finally
+            {
+                Updates.LaunchOverride = null;
+                Updates.SetPendingForTesting(null);
+                MainWindow.Store.SetHostText("installedUpdate", null);
+            }
+
+            // (라) 켤 때 비운다 — 체크섬을 다시 견줄 수 없는 파일은 돌리지 않는다. 기록은 남긴다.
+            await File.WriteAllTextAsync(UpdateInstall.LogPath(updates), "기록\n");
+            UpdateInstall.Sweep(updates);
+            Check("업데이트 — 켤 때 받아 둔 폴더를 비운다(기록만 남는다)",
+                Directory.GetFiles(updates).Select(path => Path.GetFileName(path)!).SequenceEqual(new[] { "install.log" }),
+                Directory.GetFiles(updates).Select(path => Path.GetFileName(path)!));
+
+            // CI가 쓴다 — 앱이 쓰는 그 인수 그대로 설치 파일을 돌려 본다(/LOG=은 CI가 제 자리로 바꾼다).
+            installArguments = UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: false);
+            installArgumentsRelaunch = UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: true);
+        });
+
+        // 11. PDF — 다크에서 내보내도 흰 종이 · 문서 전체. 끝나면 다크로 돌아온다. 마지막 화면.
         await Scenario("PDF", async () =>
         {
             // 블록 문서와 같은 폴더 — 그림(`그림/dot.png`)이 풀리게.
@@ -1448,6 +1530,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             editorPaddingLeft = Field(ready, "editorPaddingLeft"),
             // MSIX로 깔아 돌렸으면 꾸러미 계열 이름 — CI가 정말 꾸러미 안에서 돌았는지 본다.
             packageFamilyName = PackageIdentity.FamilyName,
+            // 끌 때 설치 파일을 돌릴 인수 — CI가 이것을 그대로 써서 깔아 본다.
+            installArguments,
+            installArgumentsRelaunch,
             cases,
             scenarios,
             notes,
