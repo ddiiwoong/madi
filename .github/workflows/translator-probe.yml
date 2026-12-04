@@ -74,3 +74,16 @@ jobs:
           name: translator-probe
           path: |
             ${{ runner.temp }}/probe-*/translator.json
+
+      # 사람의 Windows PC에서 돌릴 꾸러미 — 풀고 probe.cmd를 두 번 누른다. 러너(Windows Server · GPU 없음)에는 Edge의 번역 엔진이 없다.
+      - name: PC용 꾸러미
+        run: |
+          $pack = Join-Path $env:RUNNER_TEMP "madi-translator-probe"
+          New-Item -ItemType Directory -Force -Path $pack | Out-Null
+          Copy-Item -Recurse out/Madi (Join-Path $pack "Madi")
+          Copy-Item windows/probe/probe.cmd, windows/probe/translator-probe.js $pack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madi-translator-probe
+          path: ${{ runner.temp }}/madi-translator-probe
