@@ -112,8 +112,17 @@ jobs:
           if ($quiet -contains "/relaunch=1") { throw "조용히 깔 때는 다시 켜지 않아야 한다: $($quiet -join ' ')" }
           Write-Host "조용히: $($quiet -join ' ')"
 
-          $installed = Start-Process -FilePath $setup -ArgumentList $quiet -PassThru -Wait
-          if ($installed.ExitCode -ne 0) { throw "조용한 설치 실패 — $($installed.ExitCode)" }
+          # -Wait는 쓰지 않는다 — 설치 프로그램뿐 아니라 그것이 켠 자손(/relaunch=1의 마디)까지 기다려 끝나지 않는다.
+          # 설치 프로그램만 기다린다.
+          function Install($arguments) {
+            $process = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru
+            $null = $process.Handle   # 끝 코드를 읽으려면 손잡이를 먼저 잡아 둔다
+            if (-not $process.WaitForExit(300000)) { $process.Kill(); throw "설치 프로그램이 끝나지 않았다" }
+            return $process.ExitCode
+          }
+
+          $code = Install $quiet
+          if ($code -ne 0) { throw "조용한 설치 실패 — $code" }
           if (-not (Test-Path $app)) { throw "깔리지 않았다: $app" }
           $version = (Select-Xml -Path windows/Madi.Windows/Madi.Windows.csproj -XPath "//Version").Node.InnerText
           $installedVersion = (Get-Item $app).VersionInfo.ProductVersion
@@ -126,9 +135,14 @@ jobs:
           if ($location.TrimEnd('\') -ne (Split-Path $app -Parent)) { throw "InstallLocation이 깐 자리와 다르다: $location" }
           if (Get-Process Madi -ErrorAction SilentlyContinue) { throw "조용히 깔았는데 마디가 켜졌다" }
 
+          # 다시 켜질 마디가 GitHub에 묻지 않게 — 이 단계가 보는 것은 설치 파일의 [Run] 항목이다.
+          $settings = Join-Path $env:APPDATA "Madi"
+          New-Item -ItemType Directory -Force -Path $settings | Out-Null
+          '{"checksForUpdates":false}' | Set-Content (Join-Path $settings "settings.json") -Encoding utf8NoBOM
+
           # /relaunch=1 — 설치가 끝난 뒤 마디가 켜진다. 켜지면 바로 끈다(편집기를 띄우기 전에).
-          $again = Start-Process -FilePath $setup -ArgumentList $relaunch -PassThru -Wait
-          if ($again.ExitCode -ne 0) { throw "다시 켜는 설치 실패 — $($again.ExitCode)" }
+          $againCode = Install $relaunch
+          if ($againCode -ne 0) { throw "다시 켜는 설치 실패 — $againCode" }
           $deadline = (Get-Date).AddSeconds(30)
           while (-not (Get-Process Madi -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
           $running = Get-Process Madi -ErrorAction SilentlyContinue
