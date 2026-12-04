@@ -153,8 +153,9 @@ public sealed class UpdateTests : IDisposable
 
         foreach (var name in names) File.WriteAllText(Path.Combine(folder, name), "x");
         UpdateInstall.Sweep(folder, keep: "Madi-0.2.0-windows-x64-setup.exe");
+        // 차례는 바이트 차례로 못박는다 — 문화권에 따라 'install.log'가 'Madi-…' 앞에 올 수 있다.
         Assert.Equal(new[] { "Madi-0.2.0-windows-x64-setup.exe", "install.log" },
-            Directory.GetFiles(folder).Select(path => Path.GetFileName(path)!).Order());
+            Directory.GetFiles(folder).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal));
         UpdateInstall.Sweep(folder);
         Assert.Equal(new[] { "install.log" }, Directory.GetFiles(folder).Select(path => Path.GetFileName(path)!));
     }
