@@ -171,6 +171,16 @@ NOTARIZE ?= 1
 release:
 	@NOTARIZE=$(NOTARIZE) bash scripts/release.sh
 
+# winget 매니페스트 — Windows판을 `winget install ddiiwoong.Madi`로 깔 수 있게 하는 네 파일.
+# 판은 Madi.Windows.csproj의 <Version>, 설치 파일의 SHA-256과 날짜는 그 판의 GitHub 릴리스에서 읽는다.
+# 그래서 **릴리스를 올린 뒤에** 돌린다. 판을 손으로 주려면 `make winget VERSION=0.1.7`.
+# 내는 자리와 winget-pkgs에 PR을 여는 순서는 windows/winget/README.md, 릴리스 순서는 docs/releasing.md.
+.PHONY: winget
+winget:
+	@python3 windows/winget/test-make-manifests.py > $(BUILD)/winget-test.log 2>&1 \
+		|| { tail -20 $(BUILD)/winget-test.log; exit 1; }
+	@python3 windows/winget/make-manifests.py $(if $(VERSION),--version $(VERSION))
+
 clean:
 	rm -rf $(BUILD) $(PROJECT)
 

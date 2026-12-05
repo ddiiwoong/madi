@@ -9,3 +9,5 @@ Madi.xcodeproj/
 windows/editor/dist/
 windows/**/bin/
 windows/**/obj/
+# winget 매니페스트를 만드는 스크립트를 import하면 생긴다(windows/winget/test-make-manifests.py)
+__pycache__/

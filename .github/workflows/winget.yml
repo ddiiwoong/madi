@@ -1,0 +1,155 @@
+# 마디 Windows판의 winget 매니페스트(windows/winget/) — microsoft/winget-pkgs 커뮤니티 저장소에 내기 전에 본다.
+#
+# 보는 것: 매니페스트가 `make-manifests.py`의 결과와 같은지(릴리스에 올린 SHA256SUMS · published_at을 다시 읽어서),
+# `winget validate`가 지나는지, 그리고 그 매니페스트로 **실제로 깔리는지** — 깐 자리 · 제거 항목(이 매니페스트가
+# ProductCode · DisplayName으로 가리키는 바로 그 값) · `winget list` · 지우기까지. winget-pkgs의 검증 파이프라인이
+# 8단계에서 하는 일과 같은 것을 우리 쪽에서 미리 하는 셈이다(doc/Validation.md).
+#
+# 러너의 winget은 Microsoft.WinGet.Client 모듈의 Repair-WinGetPackageManager로 맞춘다 — 매니페스트가 요구하는
+# 스키마 1.28.0을 모르는 옛 winget이면 validate가 거기서 멈춘다.
+name: winget
+
+on:
+  push:
+    branches: ["winget/**"]
+  pull_request:
+    paths: ["windows/winget/**", ".github/workflows/winget.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      # 매니페스트를 손으로 고치지 않았는지 — 스크립트를 다시 돌려 바이트로 견준다. 해시 · 날짜는 GitHub 릴리스에서
+      # 다시 읽으므로, 올린 파일이 바뀌었거나 매니페스트의 해시가 틀리면 여기서 빨개진다.
+      - name: 매니페스트 — 스크립트의 결과와 같은지
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python windows/winget/test-make-manifests.py
+          $versions = Get-ChildItem windows/winget -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+' } | ForEach-Object Name
+          if (-not $versions) { throw "windows/winget 아래에 판 폴더가 없다" }
+          foreach ($version in $versions) {
+            Write-Host "::group::--check $version"
+            python windows/winget/make-manifests.py --version $version --check
+            Write-Host "::endgroup::"
+          }
+          "versions=$($versions -join ',')" >> $env:GITHUB_OUTPUT
+        id: manifests
+
+      - name: winget 맞추기
+        run: |
+          # winget은 '찾는 것이 없다'에도 0이 아닌 끝 코드를 준다 — 그래서 이 단계에서는 자동 멈춤을 쓰지 않고
+          # 꼭 지나야 하는 명령만 $LASTEXITCODE로 본다.
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $ErrorActionPreference = "Continue"
+          # 러너에 winget이 아예 없거나 매니페스트의 스키마(1.28.0)를 모르는 옛 판일 수 있다 — 모듈이 새 판을 깔아 준다.
+          try {
+            Install-Module -Name Microsoft.WinGet.Client -Force -Scope CurrentUser -AllowClobber -Repository PSGallery
+            Import-Module Microsoft.WinGet.Client
+            Repair-WinGetPackageManager -Latest -Force
+          } catch {
+            Write-Warning "Microsoft.WinGet.Client로 맞추지 못했다 — 러너에 이미 있는 winget으로 간다: $_"
+          }
+          winget --version
+          if ($LASTEXITCODE -ne 0) { throw "winget이 없다 — 끝 코드 $LASTEXITCODE" }
+          winget --info
+          # 로컬 매니페스트를 받아들이게(관리자 권한이 필요하다 — Actions의 러너는 관리자다).
+          winget settings --enable LocalManifestFiles
+          if ($LASTEXITCODE -ne 0) { throw "LocalManifestFiles를 켜지 못했다 — 끝 코드 $LASTEXITCODE" }
+          # 매니페스트가 요구하는 WebView2 런타임이 이 러너에 이미 있는지(없으면 winget이 먼저 깐다). 없어도 넘어간다.
+          winget list --id Microsoft.EdgeWebView2Runtime --accept-source-agreements | Out-Host
+          Write-Host "WebView2 조회 끝 코드: $LASTEXITCODE (0이면 이미 깔려 있다)"
+
+      - name: winget validate
+        run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          foreach ($version in "${{ steps.manifests.outputs.versions }}".Split(',')) {
+            Write-Host "::group::winget validate $version"
+            winget validate --manifest "windows/winget/$version" | Out-Host
+            $code = $LASTEXITCODE
+            Write-Host "::endgroup::"
+            if ($code -ne 0) { throw "winget validate 실패 — 판 $version, 끝 코드 $code" }
+          }
+
+      # 가장 높은 판 하나로 실제 설치 · 확인 · 지우기. 매니페스트에 적은 값(ProductCode · DisplayName · Publisher ·
+      # DefaultInstallLocation)을 레지스트리의 실제 제거 항목과 견준다 — 이것이 winget list · winget upgrade가
+      # 깔린 마디를 이 꾸러미와 맺는 바로 그 열쇠다.
+      - name: winget으로 깔고 · 보고 · 지우기
+        run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $version = ("${{ steps.manifests.outputs.versions }}".Split(',') |
+            Sort-Object { [version]$_ } | Select-Object -Last 1)
+          $folder = "windows/winget/$version"
+          Write-Host "판 $version · $folder"
+
+          # 매니페스트에서 읽는다 — 이 단계가 값을 따로 들고 있으면 매니페스트가 틀려도 초록이 된다.
+          $installer = Get-Content "$folder/ddiiwoong.Madi.installer.yaml" -Raw -Encoding utf8
+          $productCode = [regex]::Match($installer, "(?m)^ProductCode: '([^']+)'").Groups[1].Value
+          $displayName = [regex]::Match($installer, "(?m)^- DisplayName: (.+)$").Groups[1].Value.Trim()
+          $arpPublisher = [regex]::Match($installer, "(?m)^  Publisher: (.+)$").Groups[1].Value.Trim()
+          $installRoot = [regex]::Match($installer, "(?m)^  DefaultInstallLocation: '([^']+)'").Groups[1].Value
+          if (-not $productCode) { throw "매니페스트에서 ProductCode를 읽지 못했다" }
+          if (-not $displayName) { throw "매니페스트에서 DisplayName을 읽지 못했다" }
+          Write-Host "매니페스트: ProductCode=$productCode · DisplayName=$displayName · Publisher=$arpPublisher"
+
+          # 깔기 — winget-pkgs의 검증과 같은 인수로.
+          winget install --manifest $folder --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "winget install 실패 — 끝 코드 $LASTEXITCODE" }
+
+          $app = Join-Path ([Environment]::ExpandEnvironmentVariables($installRoot)) "Madi.exe"
+          if (-not (Test-Path $app)) { throw "깐 자리에 없다: $app" }
+          $installedVersion = (Get-Item $app).VersionInfo.ProductVersion
+          Write-Host "깐 자리: $app · 판 $installedVersion"
+          if (-not $installedVersion.StartsWith($version)) {
+            throw "깐 판이 매니페스트와 다르다: $installedVersion ≠ $version"
+          }
+
+          # 제거 항목 — winget이 깔린 마디를 찾는 열쇠. 사용자별 설치이므로 HKCU에 있다.
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$productCode"
+          if (-not (Test-Path $key)) { throw "제거 항목이 없다: $key" }
+          $arp = Get-ItemProperty $key
+          $arp | Select-Object DisplayName, DisplayVersion, Publisher, InstallLocation | Format-List
+          if ($arp.DisplayName -ne $displayName) { throw "DisplayName이 다르다: '$($arp.DisplayName)' ≠ '$displayName'" }
+          if ($arp.Publisher -ne $arpPublisher) { throw "Publisher가 다르다: '$($arp.Publisher)' ≠ '$arpPublisher'" }
+          if ($arp.DisplayVersion -ne $version) { throw "DisplayVersion이 다르다: '$($arp.DisplayVersion)' ≠ '$version'" }
+          if ($arp.InstallLocation.TrimEnd('\') -ne (Split-Path $app -Parent)) {
+            throw "InstallLocation이 깐 자리와 다르다: $($arp.InstallLocation)"
+          }
+
+          # winget list에 보이는지. 아직 커뮤니티 저장소에 없는 꾸러미라 원본과 맺히지 않는다 — winget은 제거 항목의
+          # 이름(ProductCode)을 Id로 보여 준다. 그래서 그 Id로 찾고, 그 줄에 판 번호가 있는지 본다.
+          Write-Host "::group::winget list"
+          $listed = (winget list --id $productCode --accept-source-agreements | Out-String)
+          Write-Host $listed
+          Write-Host "--- winget list --name"
+          $byName = (winget list --name $displayName --accept-source-agreements | Out-String)
+          Write-Host $byName
+          Write-Host "::endgroup::"
+          if (($listed + $byName) -notmatch [regex]::Escape($version)) {
+            throw "winget list에 판 $version 이 보이지 않는다"
+          }
+
+          # 지우기 — 매니페스트로. Inno의 지우기는 자기 사본을 임시 폴더에서 돌려 곧 돌아온다.
+          winget uninstall --manifest $folder --silent --disable-interactivity | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "winget uninstall 실패 — 끝 코드 $LASTEXITCODE" }
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep -Seconds 2
+          $left = [ordered]@{
+            "Madi.exe" = Test-Path $app
+            "제거 항목" = Test-Path $key
+            "madi://" = Test-Path "HKCU:\Software\Classes\madi"
+          }
+          $left | Format-Table -AutoSize
+          if ($left.Values -contains $true) { throw "지우고도 남은 것이 있다" }
+          Write-Host "깔기 · 보기 · 지우기 모두 지났다 — 판 $version"
