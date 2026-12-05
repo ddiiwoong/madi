@@ -102,7 +102,8 @@ jobs:
           Write-Host "판 $version · $folder"
 
           $exe = (Get-Command winget).Source
-          function Winget([string]$label, [string[]]$arguments, [int]$seconds = 420) {
+          $script:stepStarted = (Get-Date).AddSeconds(-5)
+          function Winget([string]$label, [string[]]$arguments, [int]$seconds = 300) {
             Write-Host "::group::$label — winget $($arguments -join ' ')"
             $stem = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString("N"))
             $started = Get-Date
@@ -118,9 +119,17 @@ jobs:
               }
             }
             if (-not $finished) {
-              Write-Host "돌아오지 않는다 — 켜져 있는 것:"
-              Get-Process | Where-Object { $_.Name -match 'Madi|setup|winget|msedge' } |
-                Select-Object Id, Name, StartTime | Format-Table -AutoSize | Out-Host
+              # 걸러 보면 놓친다 — 이 단계가 시작된 뒤에 켜진 것을 전부 적는다.
+              Write-Host "돌아오지 않는다 — 이 단계가 시작된 뒤에 켜진 프로세스 전부:"
+              Get-Process | Where-Object { $_.StartTime -gt $script:stepStarted } |
+                Select-Object Id, Name, StartTime, Path | Sort-Object StartTime |
+                Format-Table -AutoSize -Wrap | Out-Host
+              Write-Host "winget이 갖다 둔 설치 파일과 그 영역 정보:"
+              Get-ChildItem (Join-Path $env:LOCALAPPDATA "Temp\WinGet") -Recurse -File -ErrorAction SilentlyContinue |
+                ForEach-Object {
+                  $zone = (Get-Content $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) -join " / "
+                  Write-Host "  $($_.FullName) · $($_.Length)B · Zone.Identifier: $(if ($zone) { $zone } else { "없음" })"
+                }
               $process.Kill()
               Write-Host "::endgroup::"
               throw "$label 이 $seconds초 안에 끝나지 않았다"
@@ -140,6 +149,22 @@ jobs:
           if (-not $productCode) { throw "매니페스트에서 ProductCode를 읽지 못했다" }
           if (-not $displayName) { throw "매니페스트에서 DisplayName을 읽지 못했다" }
           Write-Host "매니페스트: ProductCode=$productCode · DisplayName=$displayName · Publisher=$arpPublisher"
+
+          # 설치 파일에 코드 서명이 없다. winget이 받은 파일에는 '인터넷에서 왔다'는 표(Zone.Identifier)가 붙고,
+          # 서명 없는 exe를 그 표가 붙은 채로 ShellExecute로 띄우면 Windows가 "알 수 없는 발행자" 창을 띄운다 —
+          # 아무도 누를 수 없는 CI에서는 그대로 멈춘다(실행 47493933537에서 자식 프로세스 없이 winget만 남았다).
+          # 러너에서 그 창이 뜨지 않게 해 두고, 실제로 표가 붙는지도 같이 적는다.
+          Write-Host "::group::첨부 파일 경고 끄기"
+          $attachments = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Attachments"
+          New-Item -Path $attachments -Force | Out-Null
+          # 1 = 영역 정보를 저장하지 않는다 → 받은 파일에 Zone.Identifier가 붙지 않는다.
+          Set-ItemProperty -Path $attachments -Name SaveZoneInformation -Value 1 -Type DWord
+          Set-ItemProperty -Path $attachments -Name ScanWithAntiVirus -Value 1 -Type DWord
+          $system = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"
+          New-Item -Path $system -Force | Out-Null
+          Set-ItemProperty -Path $system -Name EnableSmartScreen -Value 0 -Type DWord
+          Get-ItemProperty $attachments | Format-List | Out-Host
+          Write-Host "::endgroup::"
 
           # 받기만 먼저 — 주소 · 해시가 맞는지를 설치와 떼어 본다.
           $downloaded = Winget "winget download" @(
