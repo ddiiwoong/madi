@@ -516,3 +516,16 @@
 "따라 보기" = "Follow";
 "마크다운으로 보기" = "Formatted";
 "로그 파일%@" = "Log files%@";
+
+/* 찾아 바꾸기 — AppMenu.swift · ReplaceBarView.swift · DocumentWindowController.swift · MarkdownEditorView.swift */
+"찾아 바꾸기…" = "Find and Replace…";
+"찾아 바꾸기" = "Find and Replace";
+"바꿀 말" = "Replace with";
+"바꾸기" = "Replace";
+"모두 바꾸기" = "Replace All";
+"지금 찾은 곳을 바꾸고 다음으로" = "Replace this match and move to the next";
+"찾은 곳 모두를 바꿉니다 (⌘Z로 한 번에 되돌립니다)" = "Replace every match (⌘Z undoes it in one step)";
+"%lld곳 바꿈" = "Replaced: %lld";
+"바꿀 곳이 없습니다" = "Nothing to replace";
+"지금은 문서를 고칠 수 없습니다" = "This document cannot be edited right now";
+"⌘Z로 한 번에 되돌립니다" = "⌘Z undoes it in one step";

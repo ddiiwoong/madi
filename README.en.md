@@ -99,10 +99,10 @@ Stated plainly. The background and plans are in [TODO.md](TODO.md) (Korean).
   hasn't been decided. The Settings ▸ AI Proofreading tab, which only kept API keys for it, is
   hidden until proofreading exists. Keys stored there up to 0.1.4 stay in the keychain — remove
   them in Keychain Access (`마디 — <service> API 키`).
-- **Diagrams and math are drawn for blocks only.** ```` ```mermaid ````, ```` ```math ```` and
-  `$$` blocks become pictures; inline `$…$` stays as source. The pictures are view-only: to change
-  one, put the caret inside the block and edit its source. The block editor (experimental) does
-  not draw them.
+- **Drawn diagrams and math are view-only.** ```` ```mermaid ````, ```` ```math ```` and `$$`
+  blocks become pictures, and inline `$…$` is typeset inside the line. To change one, put the
+  caret on that line (inside the block, for a block) and edit its source. The block editor
+  (experimental) does not draw them.
 - **The interface comes in English and Korean only.** On a system whose language list has
   neither, Madi opens in Korean; choose English in Settings ▸ General ▸ Language.
 - **Images in the middle of a line stay as source.** Only an image that has a line to itself

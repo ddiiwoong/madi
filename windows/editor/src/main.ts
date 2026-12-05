@@ -12,6 +12,7 @@ import { TextStream, type TextEncodingName } from "./core/text.ts";
 import { appendSplice, countNewLines, docSplice } from "./core/splice.ts";
 import { fileKind, type FileKind } from "./core/kind.ts";
 import { outline } from "./core/outline.ts";
+import { footnoteJump } from "./core/footnotes.ts";
 import { ask, hasHost, onHostMessage, post, type HostMessage } from "./bridge.ts";
 import { normalizeSettings, type Settings } from "./core/settings.ts";
 import { themeLabels } from "./core/palette.ts";
@@ -246,6 +247,13 @@ function baseExtensions() {
       mousedown(event, view) {
         if (!event.ctrlKey || event.button !== 0) return false;
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        // 각주는 문서 안에서 오간다 — 참조에서 정의의 글 앞으로, 정의의 라벨에서 첫 참조 뒤로(macOS판의 ⌘클릭과 같다).
+        const jump = pos === null ? null : footnoteJump(view.state.doc, syntaxTree(view.state), pos);
+        if (jump !== null) {
+          view.dispatch({ selection: EditorSelection.cursor(jump), scrollIntoView: true });
+          event.preventDefault();
+          return true;
+        }
         const url = pos === null ? null : linkAt(view, pos);
         if (!url) return false;
         post({ type: "openUrl", url });
@@ -1045,6 +1053,17 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         blocks: blockReport(view),
         tables: tableReport(view),
         tasks: view.dom.querySelectorAll(".cm-md-task").length,
+        // 각주 — 그려진 라벨마다 글자 · 어느 쪽(참조 · 정의) · 크기 · 올린 높이. 위첨자로 그렸는지를 확인 실행이 본다.
+        footnotes: [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-md-footnote")].map((label) => {
+          const style = getComputedStyle(label);
+          return {
+            text: label.textContent ?? "",
+            role: label.dataset.footnote ?? "",
+            fontSize: style.fontSize,
+            verticalAlign: style.verticalAlign,
+            color: style.color,
+          };
+        }),
         picker: picker.report,
         formatBar: formatBar.report,
         codeCopy: codeCopy.report,

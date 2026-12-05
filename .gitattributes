@@ -1,0 +1,4 @@
+# winget 매니페스트는 CRLF다 — microsoft/winget-pkgs의 `.editorconfig`가 그렇게 요구하고, 그 저장소의
+# 파일도 CRLF로 들어 있다. 여기 둔 파일을 바이트 그대로 올리므로, 받아 쓰는 자리에서도 CRLF여야 한다
+# (`windows/winget/make-manifests.py --check`가 바이트로 견준다).
+windows/winget/**/*.yaml text eol=crlf

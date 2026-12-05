@@ -120,6 +120,13 @@ function decorations(view: EditorView): DecorationSet {
       case "alertTitle":
         ranges.push(Decoration.replace({ widget: new AlertTitleWidget(mark.kind) }).range(mark.from, mark.to));
         break;
+      case "footnote":
+        // 라벨은 글 그대로 둔다(위젯으로 바꾸지 않는다) — 글자가 남아야 그대로 고치고, 보이는 대로 복사하면 그 번호가 간다.
+        ranges.push(Decoration.mark({
+          class: `cm-md-footnote cm-md-footnote-${mark.role}`,
+          attributes: { "data-footnote": mark.role },
+        }).range(mark.from, mark.to));
+        break;
     }
   }
   return Decoration.set(ranges, true);

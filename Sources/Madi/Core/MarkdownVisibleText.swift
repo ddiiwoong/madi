@@ -72,6 +72,10 @@ public enum MarkdownVisibleText {
             }
             guard line.contentRange.length > 0 else { continue }
             for token in syntax.scanInline(in: text, range: line.contentRange, definitions: definitions) {
+                // 인라인 수식은 **원문 그대로** 남긴다(`$x^2$`). 블록 수식·다이어그램을 원문으로 내는
+                // 것과 같다 — 조판된 수식은 글로 붙을 수 없고, `$`를 떼면 붙여 넣는 쪽에서 수식인 줄
+                // 모른다.
+                if token.kind == .math { continue }
                 for marker in token.markerRanges { cutter.cut(marker.location, NSMaxRange(marker)) }
             }
         }

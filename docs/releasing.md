@@ -72,7 +72,22 @@ security find-identity -v -p codesigning | grep "Developer ID Application"
    `SHA256SUMS`에 그 줄(`shasum -a 256`)을 더합니다. 이름을 바꾸면 Windows판의 새 판 확인이 이 판을 찾지 못합니다
    (`ReleaseFeed.InstallerName`). `make release`는 Windows 파일을 만들지도 확인하지도 않습니다 — 올린 뒤 받아서 `shasum -c`로 봅니다.
 
-7. Homebrew 탭([ddiiwoong/homebrew-tap](https://github.com/ddiiwoong/homebrew-tap))을 갱신합니다. Release를
+7. **winget**(Windows판을 같은 판으로 냈을 때). Release를 올린 **뒤에** 합니다 — 매니페스트의 SHA-256을
+   릴리스에 올린 `SHA256SUMS`에서 읽습니다.
+
+   ```sh
+   make winget VERSION=X.Y.Z    # windows/winget/X.Y.Z/ 네 파일을 만듭니다
+   git add windows/winget/X.Y.Z && git commit -m "winget X.Y.Z"
+   git push origin winget/X.Y.Z   # .github/workflows/winget.yml이 validate · 설치 · 지우기까지 봅니다
+   ```
+
+   CI가 초록이면 그 네 파일을 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs)의
+   fork에 `manifests/d/ddiiwoong/Madi/X.Y.Z/`로 올리고 `master`로 PR을 엽니다(제목
+   `Update: ddiiwoong.Madi to X.Y.Z`). 저장소가 아주 크니 전체 clone은 하지 않습니다 — 자세한 것은
+   [`windows/winget/README.md`](../windows/winget/README.md). `make release`도 릴리스 확인 스크립트도
+   이 단계를 보지 않습니다. 빠뜨리면 `winget install ddiiwoong.Madi`는 그 앞 판을 계속 깝니다.
+
+8. Homebrew 탭([ddiiwoong/homebrew-tap](https://github.com/ddiiwoong/homebrew-tap))을 갱신합니다. Release를
    올린 **뒤에** 합니다 — cask가 가리키는 DMG 주소가 그때 생깁니다.
 
    ```sh
