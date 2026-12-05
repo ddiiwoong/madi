@@ -21,6 +21,7 @@ import { pageRule } from "./core/output.ts";
 import { highlighting, koreanPhrases, look, modeExtensions, reconfigure, reconfigureEnvironment, type Mode } from "./editor/setup.ts";
 import { linkAt, livePreview } from "./editor/preview.ts";
 import { blockReport, blockServices, forgetImages, tableReport, type BlockEnv } from "./editor/blocks.ts";
+import { inlineMathReport } from "./editor/inlinemath.ts";
 import { openingCaret } from "./core/blocks.ts";
 import { applyTheme, onSystemAppearanceChange } from "./editor/theme.ts";
 import { Picker, type PickItem } from "./editor/picker.ts";
@@ -505,7 +506,7 @@ function setPrinting(on: boolean): void {
 async function settled(timeout = 20000): Promise<void> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const pending = view.dom.querySelectorAll('.md-block[data-state="pending"]').length;
+    const pending = view.dom.querySelectorAll('.md-block[data-state="pending"], .md-inline-math[data-state="pending"]').length;
     const images = [...view.dom.querySelectorAll("img")].filter((image) => !image.complete).length;
     if (pending === 0 && images === 0) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1044,6 +1045,7 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         text: view.state.sliceDoc(0, 2000),
         blocks: blockReport(view),
         tables: tableReport(view),
+        inlineMath: inlineMathReport(view),
         tasks: view.dom.querySelectorAll(".cm-md-task").length,
         picker: picker.report,
         formatBar: formatBar.report,

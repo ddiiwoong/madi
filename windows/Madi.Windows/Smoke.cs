@@ -149,6 +149,35 @@ internal sealed class SmokeRun(MainWindow window, string directory)
         "끝",
         "");
 
+    /// <summary>
+    /// 글 안의 수식 — 제목 하나, 글 둘, 목록 · 인용 · 링크 글 하나씩, 표 칸 하나(모두 일곱). 수식이 아닌 것(값 `$20`, 인라인 코드,
+    /// 코드 블록, 링크 주소, `\$`)도 같은 문서에 둔다 — 그려진 수식이 일곱을 넘으면 규칙을 벗어난 것이다.
+    /// </summary>
+    private static readonly string InlineMathDocument = string.Join("\n",
+        "# 식 $E=mc^2$ 이야기",
+        "",
+        "아인슈타인은 $E=mc^2$ 이라 썼고, 오일러는 $e^{i\\pi} + 1 = 0$ 이라 썼다.",
+        "",
+        "- 적분 $\\int_0^1 x\\,dx$",
+        "",
+        "> 인용 안의 $\\alpha + \\beta$",
+        "",
+        "[링크 글의 $\\sqrt{2}$](https://github.com/ddiiwoong/madi/releases/$x$)",
+        "",
+        "| 이름 | 식 |",
+        "|---|---|",
+        "| 피타고라스 | $a^2 + b^2 = c^2$ |",
+        "| 코드 | `$x$`는 코드다 |",
+        "",
+        "값은 $20이고 $30이다. 글자 `$`는 \\$100처럼 쓴다.",
+        "",
+        "```swift",
+        "let 수식 = \"$x^2$\"",
+        "```",
+        "",
+        "끝",
+        "");
+
     /// <summary>160×48 체크무늬 PNG(204바이트).</summary>
     private static readonly byte[] CheckerPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAKAAAAAwCAIAAAAZy+Y5AAAAk0lEQVR42u3aMQ0AMAhFQYxVT21VSjVVQTUwkcAlzG/4txKxb+reWanTL+4bCDAAwAAA6wPW" +
@@ -977,6 +1006,45 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 tables.Count == 3 && !Flag(tables[0], "scrolls") && !Flag(tables[1], "scrolls") && Number(tables[0], "breaks") == 1,
                 report);
             await Capture("tables.png");
+        });
+
+        // 5¾. 인라인 수식 — 글 · 제목 · 목록 · 인용 · 링크 글 · 표 칸 안의 `$…$`를 KaTeX 인라인 모드로 그린다(일곱). 값(`$20`) ·
+        // 인라인 코드 · 코드 블록 · 링크 주소는 수식이 아니다. 캐럿이 닿은 줄은 원문(다른 인라인 표식과 같다).
+        await Scenario("인라인 수식", async () =>
+        {
+            List<JsonElement> Spans(JsonElement message)
+            {
+                var found = Child(Child(message, "inlineMath"), "spans");
+                return found.ValueKind == JsonValueKind.Array ? found.EnumerateArray().ToList() : [];
+            }
+
+            var path = Path.Combine(directory, "inlinemath.md");
+            await File.WriteAllBytesAsync(path, Utf8(InlineMathDocument));
+            await window.LoadFileAsync(path);
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            var digest = await DigestUntil(
+                message => Spans(message) is { Count: >= 7 } found && found.All(span => Field(span, "state") != "pending"),
+                seconds: 20);
+            var report = Child(digest, "inlineMath");
+            var spans = Spans(digest);
+            Check("인라인 수식 — 글 · 제목 · 목록 · 인용 · 링크 글 · 표 칸의 `$…$` 일곱을 KaTeX로 그린다(값 · 코드 · 링크 주소는 아니다)",
+                spans.Count == 7 && spans.All(span => Field(span, "state") == "ready" && Flag(span, "katex")), report);
+            Check("인라인 수식 — 인라인 모드다(글줄을 깨지 않는다), 글자 크기는 둘레와 같고 글줄 안에 앉는다",
+                spans.Count == 7 && spans.All(span => Number(span, "display") == 0 && Flag(span, "sameSize") && Flag(span, "onLine")),
+                report);
+            Check("인라인 수식 — 표 칸 안에도 그린다", spans.Count(span => Field(span, "around") == "td") == 1, report);
+            await Capture("inlinemath.png");
+
+            // 캐럿이 닿은 줄은 원문 — 제목 줄(1)로 캐럿을 보내면 그 줄의 수식 하나가 원문이 된다.
+            window.Post(new { type = "smoke", action = "caret", at = 3 });
+            var revealed = await DigestUntil(message => Spans(message).Count == 6, seconds: 10);
+            Check("인라인 수식 — 캐럿이 닿은 줄은 원문 그대로(다른 인라인 표식과 같다)",
+                Spans(revealed).Count == 6 && Number(revealed, "caretLine") == 1,
+                new { spans = Spans(revealed).Count, caretLine = Number(revealed, "caretLine") });
+
+            // 그리기만 했다 — 파일 바이트는 그대로.
+            var after = await File.ReadAllBytesAsync(path);
+            Check("인라인 수식 — 저장 바이트는 그대로", after.AsSpan().SequenceEqual(Utf8(InlineMathDocument)), after.Length);
         });
 
         // 6. 블록 그림 — 앞머리 · 표 · 다이어그램 · 수식 둘 · 그림, 할 일 상자를 누르면 파일의 글자 하나가 바뀐다

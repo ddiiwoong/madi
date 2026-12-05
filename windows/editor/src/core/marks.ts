@@ -7,6 +7,7 @@
 import type { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { frontMatterSpan } from "./blocks.ts";
+import { outsideMath, stateMathSpans } from "./inlinemath.ts";
 import { revealedSelection } from "./reveal.ts";
 
 export type InlineStyle = "strong" | "emphasis" | "strike" | "code" | "link" | "done";
@@ -258,10 +259,13 @@ export function previewMarks(state: EditorState, ranges: readonly Range[], caret
   }
   // 보이는 구간이 둘 이상이면 걸친 마디(코드 블록 · 인용)가 두 번 나온다 — 하나만 남긴다.
   const seen = new Set<string>();
-  return marks.filter((mark) => {
+  const deduped = marks.filter((mark) => {
     const key = JSON.stringify(mark);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+  // 글 안의 수식(`$…$`) 안의 표식은 수식의 글이다 — 나무가 꾸밈으로 읽은 것(`$a*b*c$`의 `*`)을 여기서 걷어 낸다. 화면 ·
+  // 보이는 대로 복사가 모두 이 답을 쓰므로 한 곳에서만 걷으면 된다(`core/inlinemath.ts`). 수식을 그리는 일은 `editor/inlinemath.ts`.
+  return outsideMath(deduped, stateMathSpans(state, ranges, caret));
 }

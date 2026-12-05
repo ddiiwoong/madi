@@ -157,6 +157,13 @@ export type EditorMessage =
         tables: { columns: number; scrolls: boolean; headerLines: number; breaks: number; floors: number }[];
         editorFits: boolean;
       };
+      /** 그려진 글 안의 수식 — `editor/inlinemath.ts` `inlineMathReport`. */
+      inlineMath: {
+        spans: {
+          state: string; katex: boolean; display: number; fontSize: number; aroundFontSize: number;
+          sameSize: boolean; onLine: boolean; around: string;
+        }[];
+      };
       tasks: number;
       picker: { open: boolean; placeholder: string; query: string; items: number; shown: string[] };
       /** 편집기 바탕 · 글자의 계산된 색 — 테마가 실제로 쓰였는가. */

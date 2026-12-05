@@ -144,6 +144,15 @@ pre.md-block-error {
 }
 .md-mermaid svg { max-width: 100%; height: auto; }
 .md-math .katex-display { margin: 0.4em 0; }
+
+/*
+ * 글 안의 수식 `$…$`(`src/editor/inlinemath.ts` · 표 칸은 `src/core/inline.ts`) — 둘레 글줄에 앉는다. KaTeX는 제 스타일시트에서
+ * `.katex { font-size: 1.21em }`을 두는데(블록 수식은 그만큼 커도 된다), 글 안에서는 둘레 본문과 같은 크기여야 글줄이 들쑥날쑥하지
+ * 않는다. 그리는 동안과 못 그렸을 때는 원문(`$x^2$`)이 그대로 보인다 — 못 그린 것만 눈에 띄게 칠한다.
+ */
+.md-inline-math { cursor: text; }
+.md-inline-math .katex { font-size: 1em; }
+.md-inline-math[data-state="error"] { color: var(--md-caution); }
 .md-image img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
 .md-image-note {
   display: inline-block; padding: 8px 12px; border: 1px dashed var(--md-rule); border-radius: 8px;
