@@ -65,7 +65,11 @@ make winget VERSION=0.1.7   # 판을 손으로
   파일조차 쓰지 않았습니다). 그래서 `winget.yml`은 깔기 전에 러너의 첨부 파일 경고를 끕니다
   (`Policies\Attachments`의 `SaveZoneInformation`, `EnableSmartScreen`) — 그 뒤에는 9초에 깔립니다.
   [vim도 같은 것에 걸렸고 서명한 설치 파일로 바꿔 풀었습니다](https://github.com/vim/vim-win32-installer/issues/319).
-  서명을 붙이기 전까지, 실제 PC에서 `winget install ddiiwoong.Madi`를 처음 할 때 그 창이 한 번 뜰 수 있습니다.
+
+  winget-pkgs의 설치 검증(8단계)은 자기 VM에서 사람 없이 돌면서 **지났습니다**
+  ([PR #497656](https://github.com/microsoft/winget-pkgs/pull/497656)) — 그쪽 환경에는 그 창이 뜨지 않습니다.
+  그래서 이것은 GitHub 러너의 설정에서만 걸린 것입니다. 설정이 기본인 실제 PC에서 그 창이 뜨는지는
+  서명을 붙이면 물어볼 일이 없어집니다.
 - **Microsoft Store 판** — 같은 앱이 Store에도 있고(`windows/msix/`), winget의 `msstore` 원본에 따로
   나옵니다. 두 항목은 서로 다른 꾸러미입니다 — 커뮤니티 저장소의 `ddiiwoong.Madi`는 설치 파일을 깔고,
   `msstore`의 것은 Store에서 깝니다. 섞이지 않게 Store 판은 자기 판 확인을 Store에 맡깁니다.
