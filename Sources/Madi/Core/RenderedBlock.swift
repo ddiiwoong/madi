@@ -13,8 +13,8 @@ import Foundation
 /// **닫히지 않은 블록은 그리지 않는다.** 치는 중인 블록이고, 닫는 펜스가 생길 때까지는
 /// 아래 글 전체가 그 블록으로 읽힌다 — 그것을 그림으로 바꾸면 문서가 통째로 사라져 보인다.
 ///
-/// 글 안의 `$…$`(인라인 수식)는 찾지 않는다. 글줄 사이에 그림을 끼우는 것은 줄 높이로
-/// 자리를 만드는 지금 방식으로는 할 수 없다(`MarkdownStyler.placeImages`의 한계와 같다).
+/// 글 안의 `$…$`(인라인 수식)는 여기서 찾지 않는다 — 그것은 줄 하나를 차지하는 블록이 아니라
+/// 글줄 안의 마디라서, 줄 단위로 찾는 `InlineMath`와 `MarkdownStyler.placeInlineMath`가 맡는다.
 public struct RenderedBlock: Equatable, Sendable {
 
     public enum Kind: String, Sendable {

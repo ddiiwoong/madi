@@ -41,6 +41,17 @@ public class DecoratedTextView: NSTextView {
         }
     }
 
+    /// 글줄 안에 그릴 인라인 수식. `MarkdownStyler`가 계산해 넘긴다(그 자리의 `$…$` 글자는 투명하고
+    /// 폭은 그림 폭에 맞춰져 있다).
+    public var inlineMathPlacements: [MarkdownStyler.InlineMathPlacement] = [] {
+        didSet {
+            guard inlineMathPlacements != oldValue else { return }
+            inlineMathRanges = inlineMathPlacements.map(\.range)
+            needsDisplay = true
+        }
+    }
+    private var inlineMathRanges: [NSRange] = []
+
     /// 가로 보기(`WidePlacementView`)를 누른 것 — 그림과 그림 좌표의 점, 사건. true면 먹는다. 편집기가 단다.
     var wideClickHandler: ((MarkdownStyler.ImagePlacement, NSPoint, NSEvent) -> Bool)?
     /// 글 칸의 폭이나 넓은 그림의 자리(`wideAreaWidth`)가 바뀌었다. 편집기가 단다 — 표 열과 코드 줄의 넘침이 이 폭을 따른다.
@@ -165,6 +176,7 @@ public class DecoratedTextView: NSTextView {
         drawListBullets(in: rect, visible: visible)
         drawThematicBreaks(in: rect, visible: visible)
         drawImages(in: rect, visible: visible)
+        drawInlineMath(in: rect, visible: visible)
     }
 
     /// 그릴 사각형에 걸친 글자 범위. 블록과 그림은 **이 범위에 닿는 것만** 묻는다.
@@ -591,6 +603,44 @@ public class DecoratedTextView: NSTextView {
         return Self.imageFrame(for: placement, lineBox: box, textOriginX: origin.x,
                                containerWidth: textContainer.size.width,
                                padding: textContainer.lineFragmentPadding)
+    }
+
+    // MARK: 글줄 안의 수식
+
+    /// 인라인 수식 하나가 그려지는 자리(뷰 좌표) — 투명하게 둔 `$…$` 글자의 **첫 줄 조각**에서 시작해
+    /// 그림 폭만큼, 기준선에서 `baselineDrop`만큼 내려간 아래 끝.
+    ///
+    /// 첫 줄 조각만 보는 까닭: 수식 안에 공백이 있으면(`$a + b$`) 줄이 바뀔 수 있다. 편집기가 수식
+    /// 가운데서 줄을 바꾸지 않게 막지만(`shouldBreakLineByWordBeforeCharacterAt`), 그래도 두 줄에
+    /// 걸치면 두 줄을 감싼 사각형의 가운데에 그려져 글 위에 겹친다 — 첫 줄에 그리는 쪽이 낫다.
+    func inlineMathFrame(of placement: MarkdownStyler.InlineMathPlacement) -> NSRect? {
+        guard placement.size.width > 0, placement.size.height > 0,
+              placement.range.length > 0, NSMaxRange(placement.range) <= (textStorage?.length ?? 0),
+              let layoutManager, let textContainer else { return nil }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: placement.range, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return nil }
+        let origin = textContainerOrigin
+        var fragmentGlyphs = NSRange(location: NSNotFound, length: 0)
+        let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyphs.location,
+                                                      effectiveRange: &fragmentGlyphs)
+        let onFirstLine = NSIntersectionRange(glyphs, fragmentGlyphs)
+        guard onFirstLine.length > 0 else { return nil }
+        let box = layoutManager.boundingRect(forGlyphRange: onFirstLine, in: textContainer)
+        let baseline = fragment.minY + layoutManager.location(forGlyphAt: glyphs.location).y + origin.y
+        let bottom = baseline + placement.baselineDrop
+        return NSRect(x: box.minX + origin.x, y: bottom - placement.size.height,
+                      width: placement.size.width, height: placement.size.height)
+    }
+
+    private func drawInlineMath(in rect: NSRect, visible: NSRange) {
+        guard !inlineMathPlacements.isEmpty else { return }
+        let touching = Self.ranges(inlineMathRanges, touching: visible)
+        for index in touching.indices {
+            let placement = inlineMathPlacements[index]
+            guard let frame = inlineMathFrame(of: placement), frame.intersects(rect) else { continue }
+            placement.image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1,
+                                 respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+        }
     }
 
     private func drawImages(in rect: NSRect, visible: NSRange) {

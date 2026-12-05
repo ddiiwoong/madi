@@ -167,6 +167,8 @@ export type EditorMessage =
       /** 굴린 자리(CSS px) — 다른 문서를 열면 0이어야 한다(전 문서의 자리가 남지 않게). */
       scrollTop: number;
       tasks: number;
+      /** 그려진 각주 라벨 — 글자 · 참조인가 정의인가 · 위첨자의 크기와 올린 높이 · 색. */
+      footnotes: { text: string; role: string; fontSize: string; verticalAlign: string; color: string }[];
       picker: { open: boolean; placeholder: string; query: string; items: number; shown: string[] };
       /** 편집기 바탕 · 글자의 계산된 색 — 테마가 실제로 쓰였는가. */
       colors: { background: string; text: string; scheme: string };

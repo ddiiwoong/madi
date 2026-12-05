@@ -13,15 +13,19 @@ public struct RenderRequest: Hashable, Sendable {
     public let textColor: String
     /// CSS `font-family` 값. Mermaid 라벨과 수식 안의 `\text{}`가 쓴다.
     public let fontFamily: String
+    /// 글줄 **안에** 놓을 수식인가 — KaTeX의 `displayMode: false`. 블록 수식은 false다.
+    /// 요청의 일부라 같은 수식도 인라인과 블록이 서로 다른 그림으로 캐시된다.
+    public let isInline: Bool
 
     public init(kind: RenderedBlock.Kind, source: String, isDark: Bool, fontSize: Double,
-                textColor: String, fontFamily: String) {
+                textColor: String, fontFamily: String, isInline: Bool = false) {
         self.kind = kind
         self.source = source
         self.isDark = isDark
         self.fontSize = fontSize
         self.textColor = textColor
         self.fontFamily = fontFamily
+        self.isInline = isInline
     }
 }
 
@@ -36,6 +40,22 @@ public enum RenderOutcome {
 @MainActor
 public protocol RenderedBlockImages: AnyObject {
     func image(for request: RenderRequest) -> RenderOutcome
+
+    /// 그린 그림 가운데 **인라인 수식의 기준선 깊이**(pt) — 그림의 아래 끝이 글줄의 기준선보다
+    /// 얼마나 아래로 내려가는가. `\frac`·아래 첨자처럼 기준선 밑으로 내려가는 수식이 0보다 크다.
+    /// 그림이 아직 없으면 0이다. 블록에는 쓰지 않는다.
+    func baselineDrop(for request: RenderRequest) -> CGFloat
+
+    /// 그린 그림이 몇 판 바뀌었는가. 그림을 품은 **표 격자의 캐시**를 가리는 데 쓴다 — 격자는 칸의
+    /// 수식을 그림으로 품으므로, 수식이 새로 도착하면 다시 지어야 한다(원문은 그대로여서 원문만으로는
+    /// 가릴 수 없다).
+    var renderGeneration: Int { get }
+}
+
+public extension RenderedBlockImages {
+    /// 대역과 블록만 쓰는 렌더러의 기본값 — 수식이 기준선에 그대로 앉는다.
+    func baselineDrop(for request: RenderRequest) -> CGFloat { 0 }
+    var renderGeneration: Int { 0 }
 }
 
 /// Mermaid·KaTeX를 **숨은 웹뷰 하나로** 그린다.
@@ -68,6 +88,8 @@ public final class DiagramRenderer: NSObject, RenderedBlockImages {
     private let resources: URL?
 
     private var cache: [RenderRequest: NSImage] = [:]
+    /// 인라인 수식의 기준선 깊이(pt). 열쇠는 `cache`와 같다.
+    private var drops: [RenderRequest: CGFloat] = [:]
     private var failures: [RenderRequest: String] = [:]
     private var queue: [RenderRequest] = []
     private var queued: Set<RenderRequest> = []
@@ -96,6 +118,10 @@ public final class DiagramRenderer: NSObject, RenderedBlockImages {
         return .pending
     }
 
+    public func baselineDrop(for request: RenderRequest) -> CGFloat { drops[request] ?? 0 }
+
+    public private(set) var renderGeneration = 0
+
     /// 웹 프로세스를 내린다. 캐시는 남긴다.
     public func shutDown() {
         webView?.navigationDelegate = nil
@@ -120,9 +146,14 @@ public final class DiagramRenderer: NSObject, RenderedBlockImages {
         while !queue.isEmpty {
             let request = queue.removeFirst()
             do {
-                let image = try await render(request)
-                if cache.count >= capacity { cache.removeAll() }    // 단순하게 비운다
-                cache[request] = image
+                let drawn = try await render(request)
+                if cache.count >= capacity {                        // 단순하게 비운다
+                    cache.removeAll()
+                    drops.removeAll()
+                }
+                cache[request] = drawn.image
+                drops[request] = drawn.baselineDrop
+                renderGeneration += 1
             } catch {
                 let message = Self.message(of: error)
                 failures[request] = message
@@ -148,11 +179,17 @@ public final class DiagramRenderer: NSObject, RenderedBlockImages {
         var errorDescription: String? { message }
     }
 
-    private func render(_ request: RenderRequest) async throws -> NSImage {
+    /// 그린 그림 하나 — 그림과, 인라인 수식의 기준선 깊이.
+    private struct Drawn {
+        let image: NSImage
+        let baselineDrop: CGFloat
+    }
+
+    private func render(_ request: RenderRequest) async throws -> Drawn {
         let web = try await page()
         renderCount += 1
         let value = try await web.callAsyncJavaScript(
-            "return await renderBlock(kind, source, dark, fontSize, color, fontFamily)",
+            "return await renderBlock(kind, source, dark, fontSize, color, fontFamily, inline)",
             arguments: [
                 "kind": request.kind.rawValue,
                 "source": request.source,
@@ -160,6 +197,7 @@ public final class DiagramRenderer: NSObject, RenderedBlockImages {
                 "fontSize": request.fontSize,
                 "color": request.textColor,
                 "fontFamily": request.fontFamily,
+                "inline": request.isInline,
             ],
             in: nil, contentWorld: .page)
         guard let box = value as? [String: Any],
@@ -168,6 +206,8 @@ public final class DiagramRenderer: NSObject, RenderedBlockImages {
               width >= 1, height >= 1 else {
             throw Failure(message: String(localized: "그림의 크기를 알 수 없습니다"))
         }
+        // 기준선 깊이는 페이지가 잰다 — 그림 상자의 아래 끝과 글줄 기준선의 거리다(CSS px = pt).
+        let drop = CGFloat(box["depth"] as? Double ?? 0)
         // 웹뷰보다 큰 그림은 잘린다 — 창을 그림만큼 키운 뒤 찍는다.
         let needed = NSSize(width: max(web.frame.width, ceil(x + width)),
                             height: max(web.frame.height, ceil(y + height)))
@@ -179,7 +219,7 @@ public final class DiagramRenderer: NSObject, RenderedBlockImages {
         guard let image = NSImage(data: data), image.size.width > 0 else {
             throw Failure(message: String(localized: "그림을 PDF로 받지 못했습니다"))
         }
-        return image
+        return Drawn(image: image, baselineDrop: request.isInline ? drop : 0)
     }
 
     /// 그리는 페이지. 처음 부를 때 웹뷰를 만들고 페이지를 싣는다.
