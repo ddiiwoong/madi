@@ -193,9 +193,21 @@ macOS판과 같은 기능을 Windows에서 내는 두 번째 앱입니다(사용
   않는다** — Windows는 그 경로를 여는 순간 그 서버에 로그인 정보(NTLM)를 보낸다. 셸에서: `start "" "madi://open?path=C:/메모/a.md&line=3"`.
 - **한 번만 켜기**: 마디가 켜져 있으면 두 번째로 켠 마디(탐색기에서 파일을 두 번 누름 · 링크)는 받은 것을 넘기고 곧 끝난다. 받은 것 없이
   다시 켜면 새 창. 사용자마다 따로고, 같은 사용자의 프로그램만 넘길 수 있다(파이프가 그 사용자만 받는다).
-- **새 판 확인**(도움말 ▸ 업데이트 확인… · 하루 한 번 새 판 확인, 기본 켜짐 — macOS판과 같다): 켤 때와 켜 둔 동안 하루 한 번 GitHub에
-  판을 묻는다(GET 하나). 그 판에 Windows판 설치 파일(`Madi-<판>-windows-x64-setup.exe`)이 있고 판이 높을 때만 알린다. **저절로 바꿔
-  넣지는 않는다** — 서명하지 않은 판이라 받은 파일이 진짜인지 가릴 길이 없다(macOS판도 서명하지 않은 빌드는 받는 페이지만 연다).
+- **새 판 확인과 업데이트**(도움말 ▸ 업데이트 확인… · 하루 한 번 새 판 확인 · 새 판을 자동으로 받아 끌 때 설치, 둘 다 기본 켜짐 —
+  macOS판과 같다): 켤 때와 켜 둔 동안 하루 한 번 GitHub에 판을 묻는다(GET 하나). 그 판에 Windows판 설치 파일
+  (`Madi-<판>-windows-x64-setup.exe`)이 있고 판이 높을 때만 챈다.
+  **자동 업데이트**면 묻지 않고 뒤에서 설치 파일을 `%LOCALAPPDATA%\Madi\Updates\`에 받아 두었다가, 마디를 **끌 때**(마지막 창이 닫혀
+  앱이 끝날 때) `/VERYSILENT`로 조용히 깐다. 다시 켜지는 않는다 — 다음에 켜면 `마디를 업데이트했습니다 — <판>`을 한 번 알리고
+  `바뀐 점 보기`로 그 판의 릴리스 페이지를 연다. 도움말 ▸ 업데이트 확인…으로 찾았으면 `지금 설치하고 다시 열기` · `끌 때 설치` ·
+  `나중에`를 묻는다 — 지금 설치하면 열린 문서를 평소의 닫기 길로 닫고(이름 있는 문서는 저장, 저장한 적 없는 문서는 묻는다) 깐 뒤
+  마디를 다시 켠다(`Madi.iss`의 `[Run]` 항목이 `/relaunch=1`을 줄 때만 켠다).
+  받은 것이 진짜인지는 **github.com의 이 저장소 릴리스에서 받았고, GitHub가 그 파일에 적어 둔 SHA-256과 같다**는 것으로 가린다 —
+  릴리스 페이지에서 직접 받는 것과 같은 수준이다. 서명(Authenticode)은 아직 없어 macOS판처럼 '같은 개발자 팀의 서명인지'는 보지 않는다.
+  받기는 지나가는 곳마다 본다(https · `github.com` · `release-assets.githubusercontent.com` · `objects.githubusercontent.com`만, 200MB ·
+  10분 상한). `.partial`로 받아 해시가 같을 때만 이름을 떼고, 다르면 버리고 받는 페이지를 연다. 뒤에서 받다 실패하면 알리지 않고 다음
+  날 다시 한다. 체크섬이 없는 판, **압축 파일(`Madi-windows-x64`)을 풀어 쓰는 마디**(설치 파일은 `%LOCALAPPDATA%\Programs\Madi`에 깔아
+  두 벌이 된다 — 깐 것인지는 Uninstall 레지스트리 키의 `InstallLocation`이 지금 실행 파일의 폴더와 같은지로 가린다), Store판(MSIX)은
+  전처럼 알리고 받는 페이지만 연다.
 - **LLM 키 — 숨겼다**(2026-11-28, 사용자 — "두 판 모두에서 숨겨줘"). 0.1.4-windows.3까지는 `도구 ▸ LLM 키…`가 macOS판과 같은 다섯
   서비스(Anthropic · OpenAI · Gemini · Groq · Bedrock)의 키를 Windows 자격 증명 관리자에 두고 모델 목록을 물어 확인했다. 교정 자체가 없어(문서를
   보낼지는 결정이 필요한 일) 쓸 데가 없었다 — 메뉴와 명령 팔레트에서 뺐다. 창(`LlmKeysWindow.cs`) · 서비스(`LlmService.cs`) · 저장소
@@ -221,7 +233,7 @@ macOS판과 같은 기능을 Windows에서 내는 두 번째 앱입니다(사용
 | 붙여 넣은 그림의 임시 폴더 | `~/Library/Application Support/Madi/Pasted Images` | `%LOCALAPPDATA%\Madi\Pasted Images` | 설정(`%APPDATA%`)과 달리 떠다니는 프로필에 실리지 않게 |
 | 그림 대지를 읽는 쪽 | 편집기(앱 자신)가 `NSPasteboard`를 바로 읽는다 | 정하는 일은 편집기, 클립보드 읽기 · 파일 쓰기는 껍데기 | 웹 쪽에는 클립보드 파일의 경로가 없다 |
 | 그림 끌어다 놓기 | 텍스트 뷰의 끌어놓기 길(`performDragOperation`) | 편집기가 놓은 자리를 알려 주고 껍데기가 경로를 받는다 | 같음 — 웹에는 경로가 없다 |
-| 업데이트 | 받아 서명을 보고 끌 때 바꿔 넣는다 | 알리고 받는 페이지만 | 서명(Authenticode)이 없다 |
+| 업데이트 | 받아 서명을 보고 끌 때 바꿔 넣는다 | 받아 체크섬을 보고 끌 때 설치 파일을 조용히 돌린다 | 서명(Authenticode)이 없어 볼 것이 체크섬뿐이다. 설치 파일로 깐 마디만 — 압축 파일을 풀어 쓰는 마디는 받는 페이지만 |
 | 설치 | DMG · Homebrew | 설치 파일(사용자별) · 압축 파일 · Microsoft Store(MSIX — Store가 서명) | winget · 설치 파일의 서명은 판을 낼 때 |
 
 ## 빌드 · 실행(Windows)
@@ -294,7 +306,8 @@ WACK 보고서), `Madi-windows-x64`(풀어서 `Madi.exe`), `smoke`.
 ### 설치 파일 — `installer/Madi.iss`
 
 사용자별(관리자 권한 없이 `%LOCALAPPDATA%\Programs\Madi`), 시작 메뉴에 마디, 마크다운 · 글 · 로그 확장자의 "연결 프로그램"에 마디,
-`madi://`, 설정 ▸ 기본 앱의 목록에 마디(`RegisteredApplications`). 기본 앱을 스스로 바꾸지는 않는다 — Windows가 막고, 사람이 고를 일이다
+`madi://`, 설정 ▸ 기본 앱의 목록에 마디(`RegisteredApplications`). `/relaunch=1`을 주면 설치가 끝난 뒤 마디를 켠다(`[Run]`의
+`WantsRelaunch`) — 마디가 끌 때 스스로 깔고 다시 열 때만 쓴다. 기본 앱을 스스로 바꾸지는 않는다 — Windows가 막고, 사람이 고를 일이다
 (도구 ▸ 기본 앱 설정 열기). 지우면 이 항목들을 지운다(설정 · 최근 문서 `%APPDATA%\Madi`는 남긴다). 판 번호는 `Madi.Windows.csproj`의
 `Version`. 아직 하지 않은 것: **서명**(Authenticode 인증서가 필요하다 — 사람이 정할 일), **winget**(판을 낸 뒤 microsoft/winget-pkgs에 PR).
 서명 없이 SmartScreen 경고를 없애는 길은 Microsoft Store다(`msix/` — Store가 서명한다).
@@ -306,6 +319,7 @@ WACK 보고서), `Madi-windows-x64`(풀어서 `Madi.exe`), `smoke`.
 | 0 | 창 · WebView2 · CodeMirror, 파일을 바이트 그대로 싣기, CI에서 띄워 확인 | 끝 |
 | 1 | 열기 · 편집 · 저장, 기본 라이브 프리뷰, 찾기, 목차, 바깥 변경 다시 읽기 · 따라 보기, `.txt` · `.log` | 끝 |
 | 2 | 표, 체크박스, 다이어그램 · 수식, 그림, 메타데이터 카드, 테마(어두운 테마) · 글꼴 · 글자 크기, 빠른 열기 · 명령 팔레트 | 끝 |
-| 3 | 코드 블록 색, PDF · 프린트, `madi://`, 파일 연결 · 한 번만 켜기, 새 판 확인, LLM 키(macOS판처럼 확인까지), 설치 파일 | 끝 — 서명 · winget · 바꿔 넣는 업데이트는 인증서 · 판 내기를 정한 뒤 |
+| 3 | 코드 블록 색, PDF · 프린트, `madi://`, 파일 연결 · 한 번만 켜기, 새 판 확인, LLM 키(macOS판처럼 확인까지), 설치 파일 | 끝 |
+| 4 | 받아서 확인하고 끌 때 설치하는 업데이트(위 '새 판 확인과 업데이트') | 끝 — 서명 · winget은 인증서를 정한 뒤 |
 | Store | MSIX 꾸러미 · 아이콘 · Store판의 다른 점(업데이트는 Store가) · 제출 안내 · 개인정보처리방침(`PRIVACY.md`) | 꾸러미 준비 끝 — 계정 · 이름 예약 · 제출은 사람 |
 | 뒤 | 번역(Edge의 기기 안 Translator API를 WebView2에서 쓸 수 있는지부터) | |

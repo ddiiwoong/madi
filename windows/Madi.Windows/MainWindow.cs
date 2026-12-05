@@ -289,6 +289,7 @@ public sealed partial class MainWindow : Window
             {
                 help.Items.Add(Item("업데이트 확인(_U)…", "", () => _ = Updates.CheckAsync(this, interactive: true)));
                 help.Items.Add(Flag("하루 한 번 새 판 확인(_D)", "toggleUpdateChecks", "checksForUpdates", fallback: true));
+                help.Items.Add(Flag("새 판을 자동으로 받아 끌 때 설치(_I)", "toggleUpdateInstall", "installsUpdatesAutomatically", fallback: true));
                 help.Items.Add(new Separator());
             }
             help.Items.Add(Item("마디 정보(_A)", "", ShowAbout));
@@ -1116,7 +1117,12 @@ public sealed partial class MainWindow : Window
                 ? $"'{State.Name}'이(가) 다른 곳에서 바뀌었고, 여기서 고친 것은 저장하지 않았습니다. 여기서 고친 것으로 덮어쓸까요?"
                 : $"'{State.Name}'의 바뀐 내용을 저장할까요?",
             "마디", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
-        if (answer == MessageBoxResult.Cancel) return;
+        if (answer == MessageBoxResult.Cancel)
+        {
+            // 업데이트가 창을 닫으려던 것이었으면 지금 설치는 하지 않는다(`Updates.CloseCancelled`).
+            Updates.CloseCancelled();
+            return;
+        }
         if (answer == MessageBoxResult.No || await RequestSaveAsync()) CloseNow();
     }
 
