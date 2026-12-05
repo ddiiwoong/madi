@@ -13,6 +13,7 @@ import { inlineHtml } from "../core/inline.ts";
 import { holdChanged, revealedSelection } from "../core/reveal.ts";
 import { imageSource } from "../core/image.ts";
 import { cachedDiagram, renderDiagram, type DiagramKind, type DiagramResult } from "./diagrams.ts";
+import { fillMathSpans } from "./inlinemath.ts";
 
 export interface BlockEnv {
   dark: boolean;
@@ -166,7 +167,7 @@ class TableWidget extends WidgetType {
     const table = document.createElement("table");
     const cell = (tag: "th" | "td", text: string, column: number) => {
       const element = document.createElement(tag);
-      element.innerHTML = inlineHtml(text, { lineBreaks: true });
+      element.innerHTML = inlineHtml(text, { lineBreaks: true, math: true });
       const align = this.table.align[column];
       if (align) element.style.textAlign = align;
       return element;
@@ -184,6 +185,8 @@ class TableWidget extends WidgetType {
     table.append(head, body);
     scroll.append(table);
     dom.append(scroll);
+    // 칸 안의 수식(`$…$`)은 KaTeX가 실린 뒤 채워진다 — 그 전에는 원문이 보인다.
+    fillMathSpans(table, view);
     fitColumns(table, view);
     enterOnPress(dom, view);
     return dom;

@@ -13,6 +13,7 @@ import type { SyntaxNode, Tree } from "@lezer/common";
 import { footnoteScan, isFootnoteBracket, type FootnoteScan } from "./footnotes.ts";
 import { parseFrontMatter } from "./frontmatter.ts";
 import { escapeHtml } from "./inline.ts";
+import { insideMath, sourceMathSpans, type MathSpan } from "./inlinemath.ts";
 import { parseAlign } from "./table.ts";
 
 const alertTitles: Record<string, string> = { note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" };
@@ -21,6 +22,8 @@ const monospace = "font-family:Consolas,'Cascadia Mono','D2Coding',monospace";
 
 /** 지금 내는 자리 — 이 밖의 글 · 마디는 내지 않는다. 한 번 부르는 동안만(`rangesToHtml`). */
 let clip = { from: 0, to: Number.POSITIVE_INFINITY };
+/** 글 안의 수식 자리 — 그 안은 원문 글 그대로 낸다(꾸밈으로 읽은 `*`도, `\$`의 `\`도 그대로). 한 번 부르는 동안만. */
+let math: MathSpan[] = [];
 /** 이 문서의 각주 — 참조는 위첨자로, 정의 줄은 머리(`[^1]: `)를 떼고 글만. 한 번 부르는 동안만. */
 let footnotes: FootnoteScan = { definitions: new Map(), references: [] };
 const footnoteAt = (node: { from: number; to: number }) =>
@@ -50,6 +53,7 @@ export function rangesToHtml(source: string, ranges: readonly { from: number; to
   const front = frontMatterEnd(source);
   let body = "";
   try {
+    math = sourceMathSpans(source, tree);
     footnotes = footnoteScan(Text.of(source.split("\n")), tree);
     for (const range of ranges) {
       const from = Math.max(range.from, front);
@@ -59,6 +63,7 @@ export function rangesToHtml(source: string, ranges: readonly { from: number; to
     }
   } finally {
     clip = { from: 0, to: Number.POSITIVE_INFINITY };
+    math = [];
     footnotes = { definitions: new Map(), references: [] };
   }
   return body;
@@ -248,6 +253,8 @@ function plain(text: string): string {
 }
 
 function span(node: SyntaxNode, source: string): string {
+  // 수식 안의 마디(기울임으로 읽은 `*`, 이스케이프, 코드 조각)는 수식의 글이다 — 쓴 그대로 낸다.
+  if (insideMath(math, node.from, node.to)) return escapeHtml(clipped(source, node.from, node.to));
   switch (node.name) {
     case "StrongEmphasis":
       return wrap("strong", inner(node, source));

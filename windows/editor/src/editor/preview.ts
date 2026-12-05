@@ -4,7 +4,9 @@ import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { caretLines, linkTarget, previewMarks, taskToggle, type AlertKind } from "../core/marks.ts";
+import { stateMathSpans } from "../core/inlinemath.ts";
 import { blockEnv } from "./blocks.ts";
+import { mathDecorations } from "./inlinemath.ts";
 import { holdChanged } from "../core/reveal.ts";
 
 const bulletGlyphs = ["●", "○", "■"];
@@ -95,6 +97,8 @@ function decorations(view: EditorView): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   // 내보내는 중에는 캐럿 줄도 꾸민 대로(종이에 `#` · `**`가 찍히지 않게).
   const caret = view.state.facet(blockEnv).output ? new Set<number>() : caretLines(view.state);
+  // 글 안의 수식(`$…$`) — 그 안을 꾸밈으로 읽은 장식은 `previewMarks`가 이미 걷어 냈다.
+  const math = stateMathSpans(view.state, view.visibleRanges, caret);
   for (const mark of previewMarks(view.state, view.visibleRanges, caret)) {
     switch (mark.type) {
       case "hide":
@@ -129,6 +133,7 @@ function decorations(view: EditorView): DecorationSet {
         break;
     }
   }
+  ranges.push(...mathDecorations(math, view.state));
   return Decoration.set(ranges, true);
 }
 

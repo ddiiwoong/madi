@@ -5,7 +5,8 @@
 // - KaTeX: `trust: false`(`\href` · `\includegraphics`처럼 바깥을 부르는 명령을 받지 않는다), 틀리면 오류를 던진다.
 // 두 출력 모두 문서의 글을 걸러 낸 것이고, 이 페이지의 CSP는 인라인 스크립트를 막는다(이중으로).
 
-export type DiagramKind = "mermaid" | "math";
+/** `math`는 블록 수식(`displayMode`), `mathInline`은 글 안의 수식(`editor/inlinemath.ts`) — 같은 KaTeX, 같은 설정. */
+export type DiagramKind = "mermaid" | "math" | "mathInline";
 export type DiagramResult = { ok: true; html: string } | { ok: false; message: string };
 
 interface MermaidApi {
@@ -58,7 +59,7 @@ export function cachedDiagram(kind: DiagramKind, source: string, dark: boolean):
 
 function key(kind: DiagramKind, source: string, dark: boolean): string {
   // 수식은 다크와 상관없다(글자색을 물려받는다).
-  return kind === "math" ? `math\u0000${source}` : `mermaid\u0000${dark ? 1 : 0}\u0000${source}`;
+  return kind === "mermaid" ? `mermaid\u0000${dark ? 1 : 0}\u0000${source}` : `${kind}\u0000${source}`;
 }
 
 function message(error: unknown): string {
@@ -67,10 +68,12 @@ function message(error: unknown): string {
 
 async function draw(kind: DiagramKind, source: string, dark: boolean): Promise<DiagramResult> {
   try {
-    if (kind === "math") {
+    if (kind === "math" || kind === "mathInline") {
       loadStyle("diagrams/katex.min.css");
       await loadScript("diagrams/katex.min.js");
-      const html = window.katex!.renderToString(source, { displayMode: true, throwOnError: true, output: "html", trust: false });
+      const html = window.katex!.renderToString(source, {
+        displayMode: kind === "math", throwOnError: true, output: "html", trust: false,
+      });
       return { ok: true, html };
     }
     await loadScript("diagrams/mermaid.min.js");
