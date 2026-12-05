@@ -298,6 +298,12 @@ public enum MarkdownHTML {
                 _ = label
                 let shown = clipped(token.contentRange)
                 return shown.isEmpty ? "" : "<sup>\(escape(shown))</sup>"
+            case .math:
+                // 수식은 `$`까지 넣은 **원문 글**로 — 블록 수식도 복사할 때 원문이다(`MarkdownBlockTree`가
+                // `$$` 줄을 문단으로 읽는다). 받는 앱(Word · 메일)은 TeX를 조판하지 않으므로, 그림을 넣는
+                // 대신 다시 수식으로 읽을 수 있는 글을 둔다.
+                let raw = clipped(token.range)
+                return raw.isEmpty ? "" : escape(raw)
             }
         }
 

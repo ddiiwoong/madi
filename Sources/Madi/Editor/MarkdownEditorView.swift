@@ -912,6 +912,7 @@ public final class MarkdownEditorView: NSView {
         textView.quoteBars = styler.quoteBars
         textView.quoteBarColor = { [theme] alert in theme.quoteBarColor(for: alert) }
         textView.alertTitles = styler.alertTitles
+        textView.inlineMathPlacements = styler.inlineMathPlacements
         // 상자가 옮겨졌을 수 있다 — 복사 단추를 마우스 자리로 다시 놓는다.
         if codeCopyButton?.isHidden == false, let point = codeCopyPoint { updateCodeCopyButton(at: point) }
         // 줄이 제목이 되는 등 캐럿 자리의 글꼴이 바뀌었을 수 있다.
@@ -1069,7 +1070,7 @@ public final class MarkdownEditorView: NSView {
                 forName: DiagramRenderer.didRender, object: renderer, queue: nil
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.styler.renderedBlocks.isEmpty else { return }
+                    guard let self, self.hasDrawnMath else { return }
                     self.restyleAll()
                 }
             }
@@ -1081,9 +1082,17 @@ public final class MarkdownEditorView: NSView {
     /// 다른 색은 시스템 의미색이라 저절로 바뀐다.
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        guard !styler.renderedBlocks.isEmpty else { return }
+        guard hasDrawnMath else { return }
         restyleAll()
     }
+
+    /// 이 문서에 그림으로 그릴 수식·다이어그램이 있는가 — 블록이나 글줄 안의 인라인 수식. 그림은
+    /// 나중에 도착하므로, 있을 때만 다시 칠한다(다른 창의 그림이 도착할 때마다 큰 문서를 칠하면
+    /// 타이핑이 멈춘다).
+    var hasDrawnMath: Bool { !styler.renderedBlocks.isEmpty || styler.hasInlineMath }
+
+    /// 아직 그리는 중인 그림의 수(블록 + 글줄 안의 수식). 테스트가 쓴다.
+    var pendingDrawingCount: Int { styler.pendingRenderedBlockCount }
 
     /// 다이어그램·수식을 다크로 그릴지. 내보내는 동안은 흰 종이라 라이트다.
     private var isDarkAppearance: Bool {
@@ -1105,6 +1114,8 @@ public final class MarkdownEditorView: NSView {
 
     /// 지금 그림으로 그려진 블록의 수. 테스트가 쓴다.
     var renderedImageCount: Int { styler.imagePlacements.count }
+    /// 지금 글줄 안에 그려진 인라인 수식의 수. 테스트와 그림 찍는 도구(`make screenshots`)가 쓴다.
+    var renderedInlineMathCount: Int { styler.inlineMathPlacements.count }
 
     private func restyleAll() {
         guard !isStyling else { return }
@@ -1774,5 +1785,28 @@ extension MarkdownEditorView: @preconcurrency NSLayoutManagerDelegate {
             return .zeroAdvancement
         }
         return action
+    }
+
+    /// 그림으로 그린 인라인 수식의 **가운데서는 줄을 바꾸지 않는다.**
+    ///
+    /// 수식 자리는 투명한 글자 몇 개이고 그 안에 공백이 있을 수 있다(`$a + b$`). 거기서 줄이 바뀌면
+    /// 그림을 놓을 자리가 두 줄로 나뉘어, 그림이 앞 줄에만 그려지고 뒤 줄에는 빈 자리가 남는다.
+    /// 여는 `$` 앞에서는 바꿀 수 있다 — 수식 전체가 다음 줄로 내려간다.
+    public func layoutManager(_ layoutManager: NSLayoutManager,
+                              shouldBreakLineByWordBeforeCharacterAt charIndex: Int) -> Bool {
+        !Self.isInsideInlineMath(charIndex, ranges: styler.inlineMathPlacements.map(\.range))
+    }
+
+    /// `charIndex`가 수식 자리의 **첫 글자 뒤**에 있는가. `ranges`는 위치 순이라 이분 탐색한다 —
+    /// 줄을 바꿀 수 있는 자리마다 불리므로 수식이 많은 문서에서 훑으면 레이아웃이 느려진다.
+    nonisolated static func isInsideInlineMath(_ charIndex: Int, ranges: [NSRange]) -> Bool {
+        guard !ranges.isEmpty else { return false }
+        var lo = 0, hi = ranges.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if ranges[mid].location <= charIndex { lo = mid } else { hi = mid - 1 }
+        }
+        let range = ranges[lo]
+        return charIndex > range.location && charIndex < NSMaxRange(range)
     }
 }
