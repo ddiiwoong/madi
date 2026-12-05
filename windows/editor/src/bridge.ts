@@ -157,6 +157,15 @@ export type EditorMessage =
         tables: { columns: number; scrolls: boolean; headerLines: number; breaks: number; floors: number }[];
         editorFits: boolean;
       };
+      /** 그려진 글 안의 수식 — `editor/inlinemath.ts` `inlineMathReport`. */
+      inlineMath: {
+        spans: {
+          state: string; katex: boolean; display: number; fontSize: number; aroundFontSize: number;
+          sameSize: boolean; onLine: boolean; around: string;
+        }[];
+      };
+      /** 굴린 자리(CSS px) — 다른 문서를 열면 0이어야 한다(전 문서의 자리가 남지 않게). */
+      scrollTop: number;
       tasks: number;
       /** 그려진 각주 라벨 — 글자 · 참조인가 정의인가 · 위첨자의 크기와 올린 높이 · 색. */
       footnotes: { text: string; role: string; fontSize: string; verticalAlign: string; color: string }[];

@@ -22,6 +22,7 @@ import { pageRule } from "./core/output.ts";
 import { highlighting, koreanPhrases, look, modeExtensions, reconfigure, reconfigureEnvironment, type Mode } from "./editor/setup.ts";
 import { linkAt, livePreview } from "./editor/preview.ts";
 import { blockReport, blockServices, forgetImages, tableReport, type BlockEnv } from "./editor/blocks.ts";
+import { inlineMathReport } from "./editor/inlinemath.ts";
 import { openingCaret } from "./core/blocks.ts";
 import { applyTheme, onSystemAppearanceChange } from "./editor/theme.ts";
 import { Picker, type PickItem } from "./editor/picker.ts";
@@ -513,7 +514,7 @@ function setPrinting(on: boolean): void {
 async function settled(timeout = 20000): Promise<void> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const pending = view.dom.querySelectorAll('.md-block[data-state="pending"]').length;
+    const pending = view.dom.querySelectorAll('.md-block[data-state="pending"], .md-inline-math[data-state="pending"]').length;
     const images = [...view.dom.querySelectorAll("img")].filter((image) => !image.complete).length;
     if (pending === 0 && images === 0) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -689,8 +690,15 @@ async function open(message: Extract<HostMessage, { type: "open" }>): Promise<vo
     const caret = kind === "markdown" && !mode.source ? openingCaret(fresh.doc) : 0;
     view.setState(caret > 0 ? fresh.update({ selection: EditorSelection.cursor(caret) }).state : fresh);
     savedDoc = view.state.doc;
-    if (mode.follow) scrollToEnd();
-    else view.focus();
+    if (mode.follow) {
+      scrollToEnd();
+    } else {
+      // 다른 문서를 열면 맨 위에서 — `setState`는 굴린 자리를 그대로 두어(DOM의 scrollTop) 전 문서에서 내려와 있던 만큼 새 문서의
+      // 가운데가 보였다. 확인 실행에서 앞머리 카드가 화면 밖(뷰포트 52-405, scrollTop 395)이라 그려지지 않은 자리다.
+      // 같은 파일을 다시 읽을 때('다시 읽기' · 바깥 변경)는 보던 자리를 둔다.
+      if (!reload) view.scrollDOM.scrollTop = 0;
+      view.focus();
+    }
     scheduleOutline(0);
     postState();
     const back = documentBytes(view.state.sliceDoc(), opened.stream);
@@ -1052,6 +1060,8 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         text: view.state.sliceDoc(0, 2000),
         blocks: blockReport(view),
         tables: tableReport(view),
+        inlineMath: inlineMathReport(view),
+        scrollTop: Math.round(view.scrollDOM.scrollTop),
         tasks: view.dom.querySelectorAll(".cm-md-task").length,
         // 각주 — 그려진 라벨마다 글자 · 어느 쪽(참조 · 정의) · 크기 · 올린 높이. 위첨자로 그렸는지를 확인 실행이 본다.
         footnotes: [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-md-footnote")].map((label) => {
