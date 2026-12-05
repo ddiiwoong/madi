@@ -58,6 +58,14 @@ make winget VERSION=0.1.7   # 판을 손으로
   WebView2는 1803부터입니다.
 - **서명** — 설치 파일에는 코드 서명이 없습니다. winget-pkgs는 서명을 요구하지 않지만, 검증 파이프라인이
   설치 파일 주소의 SmartScreen 평판을 봅니다(3단계). 신뢰의 근거는 GitHub 릴리스의 SHA-256입니다.
+
+  **이것이 CI에서 걸렸습니다.** winget은 받은 설치 파일에 '인터넷에서 왔다'는 표(`Zone.Identifier`)를 붙이고
+  ShellExecute로 띄웁니다. 서명이 없는 exe는 거기서 Windows의 "알 수 없는 발행자" 창에 걸리는데, 누를 사람이
+  없는 CI에서는 자식 프로세스 하나 없이 그대로 멈춥니다(실행 47493933537에서 7분을 기다렸고 Inno가 로그
+  파일조차 쓰지 않았습니다). 그래서 `winget.yml`은 깔기 전에 러너의 첨부 파일 경고를 끕니다
+  (`Policies\Attachments`의 `SaveZoneInformation`, `EnableSmartScreen`) — 그 뒤에는 9초에 깔립니다.
+  [vim도 같은 것에 걸렸고 서명한 설치 파일로 바꿔 풀었습니다](https://github.com/vim/vim-win32-installer/issues/319).
+  서명을 붙이기 전까지, 실제 PC에서 `winget install ddiiwoong.Madi`를 처음 할 때 그 창이 한 번 뜰 수 있습니다.
 - **Microsoft Store 판** — 같은 앱이 Store에도 있고(`windows/msix/`), winget의 `msstore` 원본에 따로
   나옵니다. 두 항목은 서로 다른 꾸러미입니다 — 커뮤니티 저장소의 `ddiiwoong.Madi`는 설치 파일을 깔고,
   `msstore`의 것은 Store에서 깝니다. 섞이지 않게 Store 판은 자기 판 확인을 Store에 맡깁니다.
