@@ -19,6 +19,10 @@ import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SHA = "981c6aa5fa613596bf862822ceb31d938d2404c7fa4db490ed3f2f819cd34926"

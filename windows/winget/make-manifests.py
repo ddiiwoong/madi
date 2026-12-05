@@ -28,6 +28,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+# 이 글의 한국어를 어디서나 찍을 수 있게 — Windows의 python은 기본이 cp1252/cp949여서
+# 그대로 두면 print 한 줄에서 UnicodeEncodeError로 죽는다(CI에서 실제로 밟았다).
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 REPO = "ddiiwoong/madi"
 PACKAGE_ID = "ddiiwoong.Madi"
 SCHEMA = "1.28.0"

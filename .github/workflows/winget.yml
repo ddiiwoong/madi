@@ -19,6 +19,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Windows의 python은 stdout이 기본 cp1252/cp949다 — 스크립트가 찍는 한국어가 거기서 죽는다.
+  # 스크립트도 스스로 UTF-8로 맞추지만, 거치는 다른 파이썬까지 함께 맞춘다.
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+
 jobs:
   manifest:
     runs-on: windows-latest
