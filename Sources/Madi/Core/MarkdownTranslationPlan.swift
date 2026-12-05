@@ -672,7 +672,9 @@ public struct MarkdownTranslationPlan: Equatable {
                       NSMaxRange(token.range) <= end else { continue }
                 tokenRanges.append(token.range)
                 switch token.kind {
-                case .code, .autolink, .footnoteReference:
+                // 인라인 수식은 인라인 코드와 같다 — **통째로** 지킨다. 번역기에 넘기면 `\frac`을
+                // 낱말로 옮기고 `_`·`^`를 손대 수식이 깨진다(블록 수식을 넘기지 않는 것과 같은 이유다).
+                case .code, .autolink, .footnoteReference, .math:
                     steps.append(Step(range: token.range, role: .standalone))
                 case .link, .image, .strong, .emphasis, .strikethrough:
                     let content = token.contentRange

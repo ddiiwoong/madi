@@ -98,6 +98,54 @@ final class DiagramRendererTests: XCTestCase {
         XCTAssertTrue(bytes.contains("KaTeX_Size"), "적분 기호(Size 글꼴)가 PDF에 없다")
     }
 
+    /// 인라인 수식은 **글줄 안에 놓을 모양**으로 그린다(KaTeX `displayMode: false`)와 기준선 깊이를 함께
+    /// 돌려준다. 같은 원문이라도 블록(표시 수식)은 더 크게 조판되므로 둘은 다른 그림이고, 요청의
+    /// `isInline`이 열쇠에 들어 있어 캐시가 섞이지 않는다.
+    func testInlineMathIsRenderedInlineWithABaseline() async throws {
+        let source = "\\frac{1}{2}"
+        let inline = RenderRequest(kind: .math, source: source, isDark: false, fontSize: 15,
+                                   textColor: "#000000", fontFamily: "-apple-system, sans-serif",
+                                   isInline: true)
+        let block = RenderRequest(kind: .math, source: source, isDark: false, fontSize: 15,
+                                  textColor: "#000000", fontFamily: "-apple-system, sans-serif")
+        let inlineOutcome = await outcome(of: inline)
+        let blockOutcome = await outcome(of: block)
+        let inlinePicture = try XCTUnwrap(image(inlineOutcome))
+        let blockPicture = try XCTUnwrap(image(blockOutcome))
+        XCTAssertLessThan(inlinePicture.size.height, blockPicture.size.height,
+                          "인라인이 표시 수식만큼 커졌다 — displayMode가 꺼지지 않았다")
+        // 분수는 기준선 아래로 내려간다.
+        let drop = renderer.baselineDrop(for: inline)
+        XCTAssertGreaterThan(drop, 3)
+        XCTAssertLessThan(drop, inlinePicture.size.height)
+        XCTAssertEqual(renderer.baselineDrop(for: block), 0, "블록에는 기준선이 없다")
+
+        // 위로만 뻗는 수식은 기준선 아래로 내려가지 않는다 — 넓힌 1px뿐이다.
+        let superscript = RenderRequest(kind: .math, source: "x^2", isDark: false, fontSize: 15,
+                                        textColor: "#000000", fontFamily: "-apple-system, sans-serif",
+                                        isInline: true)
+        let superscriptOutcome = await outcome(of: superscript)
+        let superscriptPicture = try XCTUnwrap(image(superscriptOutcome))
+        XCTAssertLessThan(renderer.baselineDrop(for: superscript), 2)
+        XCTAssertLessThan(renderer.baselineDrop(for: superscript), drop, "분수가 더 내려가야 한다")
+
+        // 상자는 **수식에 바싹** 붙는다(`formulaBox`). 줄 상자를 재면 KaTeX의 line-height(1.2)와
+        // 둘레 글꼴의 strut이 들어가 15px의 `x` 하나가 25px로 나왔다(실측) — 그만큼이 줄 높이로 간다.
+        let letter = RenderRequest(kind: .math, source: "x", isDark: false, fontSize: 15,
+                                   textColor: "#000000", fontFamily: "-apple-system, sans-serif",
+                                   isInline: true)
+        let letterOutcome = await outcome(of: letter)
+        let letterPicture = try XCTUnwrap(image(letterOutcome))
+        XCTAssertLessThan(letterPicture.size.height, 15, "`x` 하나가 글줄보다 높다 — 줄 상자를 쟀다")
+        XCTAssertLessThan(letterPicture.size.height, superscriptPicture.size.height,
+                          "윗첨자가 있는 쪽이 더 높다")
+
+        // 같은 인라인 요청은 다시 그리지 않는다.
+        let count = renderer.renderCount
+        guard case .ready = renderer.image(for: inline) else { return XCTFail("캐시에 없다") }
+        XCTAssertEqual(renderer.renderCount, count)
+    }
+
     func testBrokenSourceFailsWithTheParserMessage() async {
         guard case let .failed(message) = await outcome(of: request(.mermaid, "graph TD\n  A -->")) else {
             return XCTFail("틀린 원문이 그림이 됐다")

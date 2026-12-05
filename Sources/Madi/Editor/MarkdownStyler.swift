@@ -73,6 +73,35 @@ public final class MarkdownStyler {
 
     public private(set) var imagePlacements: [ImagePlacement] = []
 
+    /// 글줄 **안에** 그릴 인라인 수식 하나(`$…$`). 그리는 쪽(`DecoratedTextView`)이 읽는다.
+    ///
+    /// 블록 그림(`ImagePlacement`)과 다른 점: 줄을 통째로 차지하지 않고 글자 사이에 놓인다. 그래서
+    /// `$…$` 글자를 **투명하게** 두고 그 폭을 그림 폭에 맞춰(`.kern`) 자리를 만든 뒤, 그 자리에 그린다
+    /// — 체크박스·알림 머리와 같은 길이다. 문서 바이트는 바뀌지 않는다.
+    public struct InlineMathPlacement: Equatable {
+        /// `$`까지 넣은 글자 자리. 투명하게 칠해져 있다.
+        public let range: NSRange
+        /// 그릴 크기(pt).
+        public let size: CGSize
+        public let image: NSImage
+        /// 그림의 아래 끝이 글줄 기준선보다 아래로 내려가는 양(pt).
+        public let baselineDrop: CGFloat
+
+        public init(range: NSRange, size: CGSize, image: NSImage, baselineDrop: CGFloat) {
+            self.range = range
+            self.size = size
+            self.image = image
+            self.baselineDrop = baselineDrop
+        }
+    }
+
+    /// 이번 패스의 인라인 수식 자리(위치 순).
+    public private(set) var inlineMathPlacements: [InlineMathPlacement] = []
+    /// 이번 패스에서 인라인 수식을 하나라도 보았는가(그렸든, 아직 그리는 중이든, 캐럿이 닿아 원문이든).
+    /// 편집기가 "그림이 도착하면 다시 칠할 것이 있는가"를 이것으로 안다 — 블록이 없는 문서에도 수식이
+    /// 있을 수 있다.
+    public private(set) var hasInlineMath = false
+
     /// 그림을 읽어 주는 곳. 편집기가 넣어 준다. 없으면 그림을 그리지 않는다.
     var imageStore: InlineImageStore?
 
@@ -84,8 +113,12 @@ public final class MarkdownStyler {
     /// 이번 패스에서 찾은 다이어그램·수식 블록. 편집기가 "그림이 도착하면 다시 칠할 것이
     /// 있는가"를 이것으로 안다.
     public private(set) var renderedBlocks: [RenderedBlock] = []
-    /// 이번 패스에서 아직 그리는 중이던 블록 수. 프린트·PDF가 그림을 기다릴지 이것으로 안다.
-    public private(set) var pendingRenderedBlockCount = 0
+    /// 이번 패스에서 아직 그리는 중이던 블록과 인라인 수식의 수. 프린트·PDF가 그림을 기다릴지
+    /// 이것으로 안다. 둘을 따로 세는 이유: 블록 패스와 인라인 패스가 서로 다른 때에 끝나므로 한
+    /// 변수에 쓰면 뒤에 끝난 쪽이 앞의 수를 지운다.
+    public var pendingRenderedBlockCount: Int { pendingBlockCount + pendingInlineMathCount }
+    private var pendingBlockCount = 0
+    private var pendingInlineMathCount = 0
     /// 상대 경로의 기준이 되는 문서 위치. 저장하지 않은 문서는 nil이다.
     public var documentURL: URL?
 
@@ -289,6 +322,12 @@ public final class MarkdownStyler {
             writeRange = Self.extended(writeRange, over: fencedBlocks.map(\.range), in: text, limit: full)
         }
 
+        // 인라인 수식은 패스마다 문서 전체로 다시 모은다(`placeImages`와 같은 이유). 표 칸의 수식은
+        // 격자 안에 그려지므로 `placeTables`가 이 깃발을 세운다 — 그래서 여기서 한 번만 내린다.
+        inlineMathPlacements = []
+        hasInlineMath = false
+        pendingInlineMathCount = 0
+
         storage.beginEditing()
         defer { storage.endEditing() }
 
@@ -386,8 +425,10 @@ public final class MarkdownStyler {
             placeRenderedBlocks(lines, in: storage, text: text, caretLine: openLine,
                                 writeRange: writeRange)
         } else {
-            pendingRenderedBlockCount = 0
+            pendingBlockCount = 0
         }
+        // 인라인 수식은 블록 다음이다 — 블록의 줄은 통째로 덮어쓰이므로 그 뒤에 글줄 안의 자리를 만든다.
+        placeInlineMath(lines, in: storage, text: text, caretLine: caretLine, writeRange: writeRange)
 
         for (index, range) in search.ranges.enumerated()
         where NSMaxRange(range) <= text.length && NSIntersectionRange(range, writeRange).length > 0
@@ -608,14 +649,13 @@ public final class MarkdownStyler {
                                      text: NSString, caretLine: Int?, writeRange: NSRange) {
         guard let renderer = renderedBlockImages else { return }
         let textColor = resolvedTextColorHex()
-        let family = theme.bodyFontFamily.map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\", " } ?? ""
-        let fontFamily = family + "-apple-system, sans-serif"
+        let fontFamily = resolvedFontFamily()
 
         var placements = imagePlacements
         var shownAsImage: [NSRange] = []
         var dollarSources: [NSRange] = []
         var pending = 0
-        defer { pendingRenderedBlockCount = pending }
+        defer { pendingBlockCount = pending }
 
         for block in renderedBlocks {
             let writes = NSIntersectionRange(block.range, writeRange).length > 0
@@ -693,6 +733,157 @@ public final class MarkdownStyler {
                 .paragraphStyle: style,
             ], range: line.range)
         }
+    }
+
+    // MARK: 인라인 수식
+
+    /// 글 안의 `$…$`를 **글줄 안에** 그린다 — 문서를 고치지 않고.
+    ///
+    /// `$…$` 글자를 투명하게 두고 그 폭을 그림 폭에 맞춰(`.kern`) 자리를 만든 뒤, 그리는 쪽이 그 자리의
+    /// 기준선에 그림을 놓는다(`DecoratedTextView.inlineMathFrame`). 체크박스·알림 머리와 같은 길이다 —
+    /// 보통 글자에 `.attachment` 속성만 주는 길은 실측으로 막혔다(줄 높이가 꼼짝도 하지 않았다).
+    ///
+    /// 원문을 보이는 때는 다른 인라인 표식(`**`, 백틱)과 같다 — **캐럿이 그 줄에 있으면** 원문이다.
+    /// 그리는 중이거나 KaTeX가 못 그린 수식도 원문으로 둔다(블록 수식과 같은 결).
+    ///
+    /// 자리 목록은 `placeImages`처럼 **문서 전체**로 만들고 쓰기만 `writeRange`로 좁힌다. 둘레 밖에서
+    /// 수식이 새로 그림이 되는 길도 막는다 — 자리가 아직 없으면(글자가 투명하지 않으면) 둘레 밖이어도 쓴다.
+    ///
+    /// 표의 행은 건드리지 않는다. 격자로 그린 표는 칸 안에 수식을 **첨부로** 품고(`cellText`), 원문으로
+    /// 보이는 표는 열 맞추기가 글자 폭을 재므로 글자 폭을 바꾸면 열이 어긋난다.
+    private func placeInlineMath(_ lines: [LineToken], in storage: NSTextStorage, text: NSString,
+                                 caretLine: Int?, writeRange: NSRange) {
+        guard let renderer = renderedBlockImages, !codeView else { return }
+        let textColor = resolvedTextColorHex()
+        let fontFamily = resolvedFontFamily()
+        var placements: [InlineMathPlacement] = []
+        /// 앞머리가 차지한 마지막 줄. `$`가 있는 줄을 처음 만날 때 한 번만 센다.
+        var frontMatterEnd: Int?
+
+        for line in lines {
+            guard Self.canHoldInlineMath(line.kind), line.contentRange.length > 0,
+                  text.range(of: "$", options: .literal, range: line.contentRange).location != NSNotFound
+            else { continue }
+            if frontMatterEnd == nil { frontMatterEnd = Self.frontMatterLineCount(in: text) }
+            // 앞머리(`---` … `---`)의 값에 든 `$`는 수식이 아니다 — 거기는 글이 아니라 메타데이터다.
+            guard line.lineNumber > (frontMatterEnd ?? 0) else { continue }
+            // 블록 수식의 줄은 블록이 맡는다. 한 줄짜리 `$$ E = mc^2 $$`는 줄 갈래로는 문단이고 그
+            // 안쪽이 인라인 수식의 꼴(`$ E = mc^2 $`)이기도 해서, 막지 않으면 같은 수식을 두 번 그린다.
+            guard !renderedBlocks.contains(where: { $0.contains(line: line.lineNumber) }) else { continue }
+
+            let tokens = syntax.scanInline(in: text, range: line.contentRange, definitions: definitions)
+            let math = tokens.filter { $0.kind == .math }
+            guard !math.isEmpty else { continue }
+            hasInlineMath = true
+            guard line.lineNumber != caretLine else { continue }
+
+            let font = surroundingFont(of: line)
+            var neededHeight: CGFloat = 0
+            var wroteAny = false
+            for token in math {
+                let request = RenderRequest(kind: .math, source: text.substring(with: token.contentRange),
+                                            isDark: isDarkAppearance, fontSize: Double(font.pointSize),
+                                            textColor: textColor, fontFamily: fontFamily, isInline: true)
+                var image: NSImage?
+                switch renderer.image(for: request) {
+                case let .ready(ready): image = ready
+                case .pending: pendingInlineMathCount += 1
+                case .failed: break
+                }
+                guard let image, image.size.width > 0, image.size.height > 0 else { continue }
+                // 글 칸보다 넓은 수식은 줄인다 — 글 칸 밖은 그려도 보이지 않는다. 기준선 깊이도 같은 비율로.
+                let scale = min(1, CGFloat(textColumnWidth) / image.size.width)
+                let size = CGSize(width: (image.size.width * scale).rounded(),
+                                  height: image.size.height * scale)
+                let drop = renderer.baselineDrop(for: request) * scale
+                placements.append(InlineMathPlacement(range: token.range, size: size, image: image,
+                                                      baselineDrop: drop))
+                let writes = NSIntersectionRange(token.range, writeRange).length > 0
+                    || !Self.isReservedForInlineMath(token.range, in: storage)
+                guard writes else { continue }
+                reserveInlineMath(token.range, width: size.width, in: storage)
+                wroteAny = true
+                // 그림이 글줄보다 높으면 그 줄을 넓힌다 — 그러지 않으면 수식의 위가 윗줄에 겹친다.
+                let ascent = max(font.ascender, size.height - drop)
+                let descent = max(-font.descender, drop)
+                neededHeight = max(neededHeight, (ascent + descent).rounded(.up))
+            }
+            if wroteAny, neededHeight > 0 {
+                growLineHeight(of: line, to: neededHeight, in: storage)
+            }
+        }
+        inlineMathPlacements = placements.sorted { $0.range.location < $1.range.location }
+    }
+
+    /// 인라인 수식을 그릴 수 있는 줄인가. 표의 행은 뺀다(위의 설명) — 코드와 표식 줄도 글이 아니다.
+    nonisolated static func canHoldInlineMath(_ kind: BlockKind) -> Bool {
+        switch kind {
+        case .heading, .quote, .listItem, .paragraph, .footnoteDefinition:
+            return true
+        case .codeFence, .codeBody, .tableRow, .tableDelimiter, .thematicBreak,
+             .setextUnderline, .linkDefinition, .blank:
+            return false
+        }
+    }
+
+    /// 앞머리가 차지한 줄 수(1부터 센 마지막 줄). 없으면 0.
+    ///
+    /// 판정은 `FrontMatter.parse`에 맡긴다 — 여는 `---`와 닫는 `---`·`...`의 규칙이 두 곳으로 갈리면
+    /// 카드가 먹은 줄에 수식이 그려진다. 문서가 `---`로 시작할 때만 묻는다(그 한 줄만 보면 알 수 있고,
+    /// `parse`는 문서 전체를 복사한다).
+    nonisolated static func frontMatterLineCount(in text: NSString) -> Int {
+        guard text.length >= 3, text.hasPrefix("---") else { return 0 }
+        guard let matter = FrontMatter.parse(text as String) else { return 0 }
+        return matter.raw.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+    }
+
+    /// 수식 둘레의 본문 글꼴 — 제목 안의 수식은 제목 크기다("글자 크기는 둘레 본문과 같게").
+    private func surroundingFont(of line: LineToken) -> NSFont {
+        if case let .heading(level) = line.kind { return theme.headingFont(level: level) }
+        return theme.bodyFont
+    }
+
+    /// 수식 글꼴 목록(CSS `font-family`) — 그림의 `\text{}`가 본문과 같은 글꼴로 조판되게.
+    private func resolvedFontFamily() -> String {
+        let family = theme.bodyFontFamily.map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\", " } ?? ""
+        return family + "-apple-system, sans-serif"
+    }
+
+    /// `$…$` 글자를 투명하게 하고 그 폭을 그림 폭에 맞춘다(`reserveAlertTitle`과 같은 길).
+    ///
+    /// 밑줄 · 바탕도 걷는다 — 링크 글 안의 수식(`[$x$](…)`)은 링크 색과 밑줄을 물려받는데, 폭 0이 아닌
+    /// 투명한 글자에 밑줄은 그대로 그려져 그림 아래에 선이 남는다.
+    private func reserveInlineMath(_ range: NSRange, width: CGFloat, in storage: NSTextStorage) {
+        guard range.length > 0, NSMaxRange(range) <= storage.length else { return }
+        for key in [NSAttributedString.Key.kern, .underlineStyle, .strikethroughStyle, .backgroundColor] {
+            storage.removeAttribute(key, range: range)
+        }
+        // 저장소의 속성 그대로 잰 뒤(`reserveAlertTitle`과 같은 이유) 투명하게 한다.
+        let natural = storage.attributedSubstring(from: range).size().width
+        storage.addAttribute(.foregroundColor, value: NSColor.clear, range: range)
+        guard natural > 0 else { return }
+        // 모든 글자에 나눠 준다 — 한 글자에 몰면 줄일 때 그 글자의 폭보다 더 줄일 수 없다.
+        storage.addAttribute(.kern, value: (width - natural) / CGFloat(range.length), range: range)
+    }
+
+    /// 그 자리가 이미 그림 자리로 비워져 있는가 — 글자가 투명하다. `isFolded`와 같은 구실이다.
+    static func isReservedForInlineMath(_ range: NSRange, in storage: NSTextStorage) -> Bool {
+        guard range.length > 0, NSMaxRange(range) <= storage.length else { return false }
+        let color = storage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
+        return color == .clear
+    }
+
+    /// 줄 높이를 적어도 `height`로 — 지금 문단 모양을 그대로 두고 최소 높이만 올린다.
+    private func growLineHeight(of line: LineToken, to height: CGFloat, in storage: NSTextStorage) {
+        let paragraph = storage.mutableString.lineRange(for: NSRange(location: line.range.location, length: 0))
+        guard paragraph.length > 0, NSMaxRange(paragraph) <= storage.length else { return }
+        let current = storage.attribute(.paragraphStyle, at: line.range.location,
+                                        effectiveRange: nil) as? NSParagraphStyle
+        guard let style = (current ?? paragraphStyle(for: line.kind)).mutableCopy()
+            as? NSMutableParagraphStyle else { return }
+        guard height > style.minimumLineHeight else { return }
+        style.minimumLineHeight = height
+        storage.addAttribute(.paragraphStyle, value: style, range: paragraph)
     }
 
     /// 본문 글자 색을 지금 외관에서 푼 `#rrggbb`. 수식 글자 색이다.
@@ -1086,7 +1277,12 @@ public final class MarkdownStyler {
                 || currentMatch.map { NSIntersectionRange($0, block).length > 0 || NSLocationInRange($0.location, block) } == true
             guard !isOpen else { continue }
 
-            let key = tableCacheKey(text.substring(with: block))
+            let source = text.substring(with: block)
+            // `$`가 있는 표는 칸에 수식이 있을 수 있다. 격자가 캐시에서 그대로 나와도(그때는
+            // `cellText`가 돌지 않는다) 그림이 도착하면 다시 지어야 하므로, 편집기가 다시 칠할 수
+            // 있게 깃발은 여기서 세운다.
+            if source.contains("$") { hasInlineMath = true }
+            let key = tableCacheKey(source)
             used.insert(key)
             let entry: (grid: TableGrid, image: NSImage)
             if let cached = tableGridCache[key] {
@@ -1142,9 +1338,13 @@ public final class MarkdownStyler {
     /// 격자를 다시 쓸 수 있는지 가리는 열쇠 — 원문, 글 넓이, 넓힌 자리, 글꼴, 줄 간격, 색 테마(칸의 글자 색과 선
     /// 색이 격자에 들어 있다), 내보내는 중인가(그때는 기본 색이다).
     private func tableCacheKey(_ source: String) -> String {
-        "\(contentWidth)|\(wideArea)|\(theme.bodyPointSize)|\(theme.lineSpacingScale)|\(theme.bodyFontFamily ?? "")|"
+        // `$`가 있는 표는 칸에 수식을 **그림으로** 품을 수 있다(`cellText`). 수식이 새로 도착하면 원문은
+        // 그대로여서 원문만으로는 "수식이 아직 글이던 격자"와 가를 수 없으므로, 그린 판을 열쇠에 넣는다.
+        let math = source.contains("$")
+            ? "|m\(renderedBlockImages?.renderGeneration ?? 0)|\(isDarkAppearance)" : ""
+        return "\(contentWidth)|\(wideArea)|\(theme.bodyPointSize)|\(theme.lineSpacingScale)|\(theme.bodyFontFamily ?? "")|"
             + "\(theme.codeFontFamily ?? "")|\(appliesSyntheticSlant)|\(theme.colorTheme.rawValue)|"
-            + "\(theme.isForOutput)|\(widensBlocks)\n" + source
+            + "\(theme.isForOutput)|\(widensBlocks)\(math)\n" + source
     }
 
     /// 표 하나의 격자. 구분 행은 빼고, 칸의 인라인 마크업은 본문처럼 그린다(마커는 뺀다).
@@ -1193,6 +1393,7 @@ public final class MarkdownStyler {
             .paragraphStyle: style,
         ])
         styleInline(in: cell, text: source, content: NSRange(location: 0, length: source.length), onCaretLine: false)
+        attachInlineMath(in: cell, source: source)
         // 칸 안의 `<br>`은 줄바꿈(사용자 — Windows판에 넣은 뒤 "macOS에도 <br> 줄바꿈 넣어줘"). 뒤에서부터 바꿔 앞의 자리가 밀리지 않게.
         // 바꾼 줄바꿈은 그 자리 글자의 속성을 이어받는다 — 숨긴 표식이 아니라 남는다.
         for tag in MarkdownTable.lineBreaks(in: source, range: NSRange(location: 0, length: source.length)).reversed() {
@@ -1204,6 +1405,54 @@ public final class MarkdownStyler {
             visible.append(cell.attributedSubstring(from: range))
         }
         return visible
+    }
+
+    /// 격자로 그릴 칸의 `$…$`를 **그림 첨부**로 바꾼다.
+    ///
+    /// 여기서는 첨부 글자를 써도 된다 — 이 글은 문서가 아니라 격자를 그리려고 새로 지은 것이고, 문서
+    /// 바이트는 손대지 않는다. 글줄 안의 수식(`placeInlineMath`)이 투명한 글자와 `.kern`으로 자리를
+    /// 만드는 것과 달리, 첨부는 기준선과 줄 높이를 텍스트 시스템이 맞춰 준다.
+    ///
+    /// 아직 그리는 중인 수식은 원문으로 둔다. 도착하면 격자를 다시 짓는다 — 열쇠에 그린 판이 들어 있다
+    /// (`tableCacheKey`).
+    private func attachInlineMath(in cell: NSTextStorage, source: NSString) {
+        guard let renderer = renderedBlockImages, source.contains("$") else { return }
+        let whole = NSRange(location: 0, length: source.length)
+        let math = syntax.scanInline(in: source, range: whole, definitions: definitions)
+            .filter { $0.kind == .math }
+        guard !math.isEmpty else { return }
+        hasInlineMath = true
+        let textColor = resolvedTextColorHex()
+        let fontFamily = resolvedFontFamily()
+
+        // 뒤에서부터 바꿔 앞의 자리가 밀리지 않게 한다(`<br>`과 같다).
+        for token in math.reversed() {
+            let request = RenderRequest(kind: .math, source: source.substring(with: token.contentRange),
+                                        isDark: isDarkAppearance, fontSize: Double(theme.bodyPointSize),
+                                        textColor: textColor, fontFamily: fontFamily, isInline: true)
+            switch renderer.image(for: request) {
+            case let .ready(image):
+                guard image.size.width > 0, image.size.height > 0 else { continue }
+                let drop = renderer.baselineDrop(for: request)
+                let attachment = NSTextAttachment()
+                attachment.image = image
+                // 첨부 상자의 y는 **기준선에서 재는 아래쪽 끝**이다 — 내려간 만큼 음수로 둔다.
+                attachment.bounds = CGRect(x: 0, y: -drop, width: image.size.width, height: image.size.height)
+                let piece = NSMutableAttributedString(attachment: attachment)
+                let span = NSRange(location: 0, length: piece.length)
+                // 칸의 문단 모양(맞춤·줄 간격)과 본문 글꼴을 물려받는다 — 첨부만 든 런이 맞춤을 잃지 않게.
+                if let style = cell.attribute(.paragraphStyle, at: token.range.location,
+                                              effectiveRange: nil) as? NSParagraphStyle {
+                    piece.addAttribute(.paragraphStyle, value: style, range: span)
+                }
+                piece.addAttribute(.font, value: theme.bodyFont, range: span)
+                cell.replaceCharacters(in: token.range, with: piece)
+            case .pending:
+                pendingInlineMathCount += 1
+            case .failed:
+                break
+            }
+        }
     }
 
     // MARK: Blocks
@@ -1602,11 +1851,21 @@ public final class MarkdownStyler {
                 var attributes = footnoteAttributes(at: token.contentRange.location, in: storage)
                 attributes[.mdFootnoteJump] = "definition:" + label
                 storage.addAttributes(attributes, range: token.contentRange)
+            case .math:
+                // 원문으로 보일 때의 모양 — 고정폭, 코드 색. `$$` 블록의 원문과 같은 결이다
+                // (`showAsCode`): `x_1`의 `_`가 기울임 표시로 숨지 않고, 고칠 수식이 글과 섞이지 않는다.
+                // 그림이 도착하면 이 자리가 통째로 투명해진다(`placeInlineMath`).
+                storage.addAttributes([
+                    .font: theme.monoFont,
+                    .foregroundColor: theme.codeText,
+                ], range: token.range)
             }
 
             for marker in token.markerRanges where marker.length > 0 {
                 storage.addAttribute(.foregroundColor, value: theme.dim, range: marker)
-                if !onCaretLine { hide(marker, in: storage) }
+                // 수식의 `$`는 접지 않는다. 그리지 못한 수식은 원문이 **그대로** 읽혀야 하고(블록
+                // 수식의 실패와 같은 결), 보이는 대로 복사도 `$x^2$`를 낸다(`MarkdownVisibleText`).
+                if !onCaretLine, token.kind != .math { hide(marker, in: storage) }
             }
         }
     }
