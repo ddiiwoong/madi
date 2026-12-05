@@ -90,13 +90,46 @@ jobs:
       # 가장 높은 판 하나로 실제 설치 · 확인 · 지우기. 매니페스트에 적은 값(ProductCode · DisplayName · Publisher ·
       # DefaultInstallLocation)을 레지스트리의 실제 제거 항목과 견준다 — 이것이 winget list · winget upgrade가
       # 깔린 마디를 이 꾸러미와 맺는 바로 그 열쇠다.
+      #
+      # winget 호출은 하나씩 시간을 재며 돌린다 — 어느 호출이 돌아오지 않는지 단계 시간 제한에 잡아먹히지 않고
+      # 바로 알 수 있게(처음 돌릴 때 `winget install`이 돌아오지 않아 30분을 다 썼다).
       - name: winget으로 깔고 · 보고 · 지우기
         run: |
           [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
           $version = ("${{ steps.manifests.outputs.versions }}".Split(',') |
             Sort-Object { [version]$_ } | Select-Object -Last 1)
-          $folder = "windows/winget/$version"
+          $folder = (Resolve-Path "windows/winget/$version").Path
           Write-Host "판 $version · $folder"
+
+          $exe = (Get-Command winget).Source
+          function Winget([string]$label, [string[]]$arguments, [int]$seconds = 420) {
+            Write-Host "::group::$label — winget $($arguments -join ' ')"
+            $stem = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString("N"))
+            $started = Get-Date
+            $process = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -NoNewWindow `
+              -RedirectStandardOutput "$stem.out" -RedirectStandardError "$stem.err"
+            $null = $process.Handle   # 끝 코드를 읽으려면 손잡이를 먼저 잡아 둔다
+            $finished = $process.WaitForExit($seconds * 1000)
+            $text = ""
+            foreach ($file in @("$stem.out", "$stem.err")) {
+              if (Test-Path $file) {
+                $part = Get-Content $file -Raw -Encoding utf8
+                if ($part) { Write-Host $part; $text += $part }
+              }
+            }
+            if (-not $finished) {
+              Write-Host "돌아오지 않는다 — 켜져 있는 것:"
+              Get-Process | Where-Object { $_.Name -match 'Madi|setup|winget|msedge' } |
+                Select-Object Id, Name, StartTime | Format-Table -AutoSize | Out-Host
+              $process.Kill()
+              Write-Host "::endgroup::"
+              throw "$label 이 $seconds초 안에 끝나지 않았다"
+            }
+            $took = [int]((Get-Date) - $started).TotalSeconds
+            Write-Host "끝 코드 $($process.ExitCode) · ${took}초"
+            Write-Host "::endgroup::"
+            return [pscustomobject]@{ Code = $process.ExitCode; Text = $text }
+          }
 
           # 매니페스트에서 읽는다 — 이 단계가 값을 따로 들고 있으면 매니페스트가 틀려도 초록이 된다.
           $installer = Get-Content "$folder/ddiiwoong.Madi.installer.yaml" -Raw -Encoding utf8
@@ -108,9 +141,18 @@ jobs:
           if (-not $displayName) { throw "매니페스트에서 DisplayName을 읽지 못했다" }
           Write-Host "매니페스트: ProductCode=$productCode · DisplayName=$displayName · Publisher=$arpPublisher"
 
-          # 깔기 — winget-pkgs의 검증과 같은 인수로.
-          winget install --manifest $folder --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Host
-          if ($LASTEXITCODE -ne 0) { throw "winget install 실패 — 끝 코드 $LASTEXITCODE" }
+          # 받기만 먼저 — 주소 · 해시가 맞는지를 설치와 떼어 본다.
+          $downloaded = Winget "winget download" @(
+            "download", "--manifest", $folder, "--accept-package-agreements",
+            "--accept-source-agreements", "--disable-interactivity",
+            "--download-directory", (Join-Path $env:RUNNER_TEMP "madi-download"))
+          if ($downloaded.Code -ne 0) { throw "winget download 실패 — 끝 코드 $($downloaded.Code)" }
+
+          # 깔기 — winget-pkgs의 설치 검증과 같은 인수로.
+          $installed = Winget "winget install" @(
+            "install", "--manifest", $folder, "--silent", "--verbose-logs",
+            "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
+          if ($installed.Code -ne 0) { throw "winget install 실패 — 끝 코드 $($installed.Code)" }
 
           $app = Join-Path ([Environment]::ExpandEnvironmentVariables($installRoot)) "Madi.exe"
           if (-not (Test-Path $app)) { throw "깐 자리에 없다: $app" }
@@ -134,20 +176,16 @@ jobs:
 
           # winget list에 보이는지. 아직 커뮤니티 저장소에 없는 꾸러미라 원본과 맺히지 않는다 — winget은 제거 항목의
           # 이름(ProductCode)을 Id로 보여 준다. 그래서 그 Id로 찾고, 그 줄에 판 번호가 있는지 본다.
-          Write-Host "::group::winget list"
-          $listed = (winget list --id $productCode --accept-source-agreements | Out-String)
-          Write-Host $listed
-          Write-Host "--- winget list --name"
-          $byName = (winget list --name $displayName --accept-source-agreements | Out-String)
-          Write-Host $byName
-          Write-Host "::endgroup::"
-          if (($listed + $byName) -notmatch [regex]::Escape($version)) {
+          $byId = Winget "winget list --id" @("list", "--id", $productCode, "--accept-source-agreements") 120
+          $byName = Winget "winget list --name" @("list", "--name", $displayName, "--accept-source-agreements") 120
+          if (($byId.Text + $byName.Text) -notmatch [regex]::Escape($version)) {
             throw "winget list에 판 $version 이 보이지 않는다"
           }
 
           # 지우기 — 매니페스트로. Inno의 지우기는 자기 사본을 임시 폴더에서 돌려 곧 돌아온다.
-          winget uninstall --manifest $folder --silent --disable-interactivity | Out-Host
-          if ($LASTEXITCODE -ne 0) { throw "winget uninstall 실패 — 끝 코드 $LASTEXITCODE" }
+          $removed = Winget "winget uninstall" @(
+            "uninstall", "--manifest", $folder, "--silent", "--disable-interactivity")
+          if ($removed.Code -ne 0) { throw "winget uninstall 실패 — 끝 코드 $($removed.Code)" }
           $deadline = (Get-Date).AddSeconds(120)
           while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
           Start-Sleep -Seconds 2
@@ -159,3 +197,25 @@ jobs:
           $left | Format-Table -AutoSize
           if ($left.Values -contains $true) { throw "지우고도 남은 것이 있다" }
           Write-Host "깔기 · 보기 · 지우기 모두 지났다 — 판 $version"
+
+      # winget 자신의 기록 — 실패했을 때 까닭이 여기에 있다.
+      - name: winget 기록 모으기
+        if: always()
+        run: |
+          $logs = Join-Path $env:LOCALAPPDATA "Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir"
+          if (Test-Path $logs) {
+            New-Item -ItemType Directory -Force -Path out/winget-logs | Out-Null
+            Copy-Item "$logs/*" out/winget-logs -Recurse -Force -ErrorAction SilentlyContinue
+            Get-ChildItem out/winget-logs | Select-Object Name, Length | Format-Table -AutoSize
+            Get-ChildItem out/winget-logs -Filter "*.log" | Sort-Object LastWriteTime |
+              Select-Object -Last 1 | ForEach-Object { Write-Host "::group::$($_.Name) 끝 120줄"; Get-Content $_.FullName -Tail 120; Write-Host "::endgroup::" }
+          } else {
+            Write-Host "winget 기록 폴더가 없다: $logs"
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: winget-logs
+          path: out/winget-logs
+          if-no-files-found: ignore
