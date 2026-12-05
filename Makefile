@@ -177,6 +177,7 @@ release:
 # 내는 자리와 winget-pkgs에 PR을 여는 순서는 windows/winget/README.md, 릴리스 순서는 docs/releasing.md.
 .PHONY: winget
 winget:
+	@mkdir -p $(BUILD)
 	@python3 windows/winget/test-make-manifests.py > $(BUILD)/winget-test.log 2>&1 \
 		|| { tail -20 $(BUILD)/winget-test.log; exit 1; }
 	@python3 windows/winget/make-manifests.py $(if $(VERSION),--version $(VERSION))
