@@ -24,6 +24,17 @@
 
 ## 끝난 것
 
+- **0.1.7 — Windows 업데이트 · 소개 페이지**(2026-12-05, 사용자 — "랜딩페이지 하나만더 만들어주고 업데이트 기능도 개선 부탁해",
+  이어서 "pr 머지했어").
+  - **Windows판 업데이트가 설치까지**(PR #24, 가지 `windows/auto-update`). 받아서 GitHub의 SHA-256과 견주고, 끌 때 `/VERYSILENT`로
+    설치한다. 업데이트 확인…은 지금 설치 · 끌 때 설치 · 나중에를 묻는다. 설정 `installsUpdatesAutomatically`(기본 켜짐). 설치 파일로 깐
+    마디만(Uninstall 키의 `InstallLocation`) — 압축판 · Store판은 그대로. xunit 66 · 편집기 134 · 확인 실행 72/72(일반 앱 · MSIX),
+    망가뜨려 보기 세 가지에 5개가 빨개졌다. 남은 것: 설치 파일 서명 · winget.
+  - 못 본 것: 실제 사용자 PC에서 끌 때 설치하기, 진짜 새 판을 네트워크로 받기(0.1.7 → 다음 판에서 처음 돈다), 조용한 설치에서의 SmartScreen.
+  - **소개 페이지**(PR #25, `site/`, [ddiiwoong.github.io/madi](https://ddiiwoong.github.io/madi/)). 빌드 없는 정적 페이지를
+    `.github/workflows/pages.yml`이 올린다. 판 배지와 받기 단추는 `releases/latest`에서 읽어 릴리스 때 손댈 것이 없다.
+    한국어 · 영어, 다크 모드, 휴대폰 폭(390px에서 넘침 0).
+
 - **0.1.6 — 표**(2026-12-03, 사용자 — "윈도우에서 표를 볼때 깨진다는 이야기가 있어", 이어서 "머지하고 0.1.6으로 릴리스해줘, macOS에도
   <br> 줄바꿈 넣어줘").
   - **Windows 표의 열 너비**(PR #22, 가지 `windows/table-columns`). 열이 많은 표에서 브라우저가 열을 글자 하나 폭까지 좁혀 한국어가

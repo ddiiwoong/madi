@@ -139,12 +139,12 @@
         <tr><th></th><th>macOS</th><th>Windows</th></tr>
         <tr><td>Get it</td><td>Open the DMG from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a> and drag Madi into Applications. Or <code>brew install --cask ddiiwoong/tap/madi</code></td><td>Run <code>Madi-&lt;version&gt;-windows-x64-setup.exe</code> from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a>. It installs per user, without admin rights.</td></tr>
         <tr><td>Needs</td><td>macOS 14 or later · Apple silicon and Intel (universal)</td><td>Windows 10 or 11, x64 (ARM64 PCs via x64 emulation) · Microsoft Edge WebView2 Runtime</td></tr>
-        <tr><td>Updates</td><td>Checks once a day, downloads the new version and swaps it in when you quit Madi.</td><td>Checks once a day and tells you about a new version.</td></tr>
+        <tr><td>Updates</td><td>Checks once a day, downloads the new version and swaps it in when you quit Madi.</td><td>Checks once a day, downloads the new version and installs it when you quit Madi (from 0.1.7).</td></tr>
         <tr><td>Signing</td><td>Developer ID signed and notarized — no warning on first launch.</td><td>The installer isn't signed yet, so on first run SmartScreen shows "Windows protected your PC". Click <code>More info</code> ▸ <code>Run anyway</code>.</td></tr>
       </table>
     </div>
     <div class="note">
-      <strong>Your documents stay on your computer.</strong> The only request Madi makes by itself is the update check (one request asking GitHub for the latest version), and you can turn it off. Remote images in a document aren't fetched until you allow them in settings.
+      <strong>Your documents stay on your computer.</strong> The only requests Madi makes by itself are the update check and the update download (both from GitHub), and you can turn them off. Remote images in a document aren't fetched until you allow them in settings.
     </div>
   </div>
 </section>
