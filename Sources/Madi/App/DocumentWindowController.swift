@@ -11,12 +11,16 @@ final class DocumentWindowController: NSWindowController {
     private let browserPanel = FileBrowserPanelView(frame: .zero)
     private let recentPanel = RecentDocumentsPanelView(frame: .zero)
     private let sidebarTabs = NSTabView()
-    private let matchLabel = NSTextField(labelWithString: "")
+    /// 도구 막대의 일치 개수(`3 / 12`). 바꾸기 막대의 개수 글칸이 이것과 같은 결인지 시험이 견준다.
+    let matchLabel = NSTextField(labelWithString: "")
     private let searchField = NSSearchField()
     private let statusOverlay = StatusOverlayView(frame: .zero)
     /// 파일이 바깥에서 바뀌었는데 여기서 고친 것이 있을 때의 띠와, 그 둘레의 여백. 시험이 단추를 누른다.
     let fileChangedBand = FileChangedBandView()
     private let fileChangedHolder = NSView()
+    /// 찾아 바꾸기 막대(⌥⌘F)와 그것을 담는 칸. 시험이 칸과 단추를 쓴다.
+    let replaceBar = ReplaceBarView()
+    private let replaceHolder = NSView()
 
     private var splitController: NSSplitViewController!
     private var sidebarItem: NSSplitViewItem!
@@ -182,11 +186,27 @@ final class DocumentWindowController: NSWindowController {
 
         // 카드는 문서의 머리다 — 편집기 **안의** 맨 위에 두어 글과 함께 굴러간다(`headerView`).
         // 전에는 편집기 위에 따로 두어 굴려도 남았고, 항목이 많으면 읽을 자리를 먹었다.
-        let documentArea = NSStackView(views: [fileChangedHolder, editor])
+        let documentArea = NSStackView(views: [replaceHolder, fileChangedHolder, editor])
         documentArea.orientation = .vertical
         documentArea.alignment = .leading
         documentArea.spacing = 0
         documentArea.detachesHiddenViews = true
+        // 찾아 바꾸기 막대(⌥⌘F) — 도구 막대 바로 아래, 문서 위. 쓸 때만 보인다(`detachesHiddenViews`라
+        // 숨기면 자리도 안 먹는다).
+        replaceHolder.translatesAutoresizingMaskIntoConstraints = false
+        replaceHolder.addSubview(replaceBar)
+        replaceHolder.isHidden = true
+        replaceBar.onReplace = { [weak self] in self?.replaceCurrentMatch() }
+        replaceBar.onReplaceAll = { [weak self] in self?.replaceAllMatches() }
+        replaceBar.onClose = { [weak self] in self?.closeReplaceBar() }
+        NSLayoutConstraint.activate([
+            replaceHolder.leadingAnchor.constraint(equalTo: documentArea.leadingAnchor),
+            replaceHolder.trailingAnchor.constraint(equalTo: documentArea.trailingAnchor),
+            replaceBar.leadingAnchor.constraint(equalTo: replaceHolder.leadingAnchor),
+            replaceBar.trailingAnchor.constraint(equalTo: replaceHolder.trailingAnchor),
+            replaceBar.topAnchor.constraint(equalTo: replaceHolder.topAnchor),
+            replaceBar.bottomAnchor.constraint(equalTo: replaceHolder.bottomAnchor),
+        ])
         // 파일이 바깥에서 바뀌었는데 여기서 고친 것이 있으면 위에 띠를 띄운다(`MarkdownDocument.reconcileWithDisk`).
         fileChangedHolder.translatesAutoresizingMaskIntoConstraints = false
         fileChangedHolder.addSubview(fileChangedBand)
@@ -428,6 +448,8 @@ final class DocumentWindowController: NSWindowController {
     func setFollowing(_ on: Bool) {
         editor.isFollowing = on
         syncCodeViewState()
+        // 따라 보기는 고칠 수 없게 한다 — 열려 있는 바꾸기 막대를 그 자리에서 끈다.
+        syncReplaceBarState()
     }
 
     // MARK: 바깥에서 바뀐 파일 (`MarkdownDocument.reconcileWithDisk`가 부른다)
@@ -1472,6 +1494,69 @@ final class DocumentWindowController: NSWindowController {
         editor.stepSearch(forward: false)
         updateMatchLabel(count: editor.searchMatchCount, query: searchField.stringValue)
     }
+
+    // MARK: 찾아 바꾸기 (⌥⌘F)
+
+    /// 찾아 바꾸기를 연다 — 찾을 말 칸은 도구 막대의 그 칸 그대로이고, 바꿀 말 칸과 단추가 아래 막대에 뜬다.
+    /// 찾을 말이 비어 있으면 거기로, 이미 찾고 있으면 바꿀 말 칸으로 캐럿을 보낸다.
+    @objc func showFindReplaceAction(_ sender: Any?) {
+        replaceHolder.isHidden = false
+        syncReplaceBarState()
+        if DocumentSearch.normalize(searchField.stringValue).isEmpty {
+            focusSearchAction(sender)
+        } else {
+            window?.makeFirstResponder(replaceBar.replaceField)
+        }
+    }
+
+    /// 막대를 닫는다(⎋). 찾기 표시는 그대로 둔다 — ⎋를 찾기 칸에서 누르면 그때 지운다.
+    func closeReplaceBar() {
+        guard !replaceHolder.isHidden else { return }
+        replaceHolder.isHidden = true
+        replaceBar.countLabel.stringValue = ""
+        window?.makeFirstResponder(editor.textView)
+    }
+
+    /// 막대가 보이는가. 시험이 쓴다.
+    var isShowingReplaceBar: Bool { !replaceHolder.isHidden }
+
+    /// 고칠 수 없는 문서(따라 보기 등)에서는 바꾸기를 끈다. 까닭을 막대에 적는다 — 회색 단추만 보이면
+    /// 왜 못 누르는지 알 수 없다.
+    func syncReplaceBarState() {
+        let canReplace = editor.canReplace
+        replaceBar.setEnabled(canReplace)
+        if !canReplace {
+            replaceBar.countLabel.stringValue = String(localized: "지금은 문서를 고칠 수 없습니다")
+        } else if replaceBar.countLabel.stringValue == String(localized: "지금은 문서를 고칠 수 없습니다") {
+            replaceBar.countLabel.stringValue = ""
+        }
+    }
+
+    /// 지금 찾은 곳 하나를 바꾸고 다음으로. 실행 취소 한 번에 되돌아간다.
+    @objc func replaceCurrentMatch() {
+        guard editor.canReplace else { return syncReplaceBarState() }
+        guard editor.replaceCurrentMatch(with: replaceBar.replacement) else {
+            replaceBar.countLabel.stringValue = String(localized: "바꿀 곳이 없습니다")
+            return
+        }
+        replaceBar.countLabel.stringValue = String(localized: "\(1)곳 바꿈")
+        updateMatchLabel(count: editor.searchMatchCount, query: searchField.stringValue)
+    }
+
+    /// 찾은 곳 모두를 **편집 하나**로 바꾼다. 몇 곳을 바꿨는지는 도구 막대의 일치 개수와 같은 결로
+    /// 막대에 적고, 기록에도 남긴다.
+    @objc func replaceAllMatches() {
+        guard editor.canReplace else { return syncReplaceBarState() }
+        let count = editor.replaceAllMatches(with: replaceBar.replacement)
+        guard count > 0 else {
+            replaceBar.countLabel.stringValue = String(localized: "바꿀 곳이 없습니다")
+            return
+        }
+        replaceBar.countLabel.stringValue = String(localized: "\(count)곳 바꿈")
+        AppLog.info(String(localized: "\(count)곳 바꿈"),
+                    detail: String(localized: "⌘Z로 한 번에 되돌립니다"))
+        updateMatchLabel(count: editor.searchMatchCount, query: searchField.stringValue)
+    }
 }
 
 // MARK: - Toolbar
@@ -1773,6 +1858,8 @@ extension DocumentWindowController: NSSearchFieldDelegate {
             searchField.stringValue = ""
             editor.clearSearch()
             matchLabel.stringValue = ""
+            // 찾기를 끝내면 바꾸기 막대도 함께 닫는다 — 찾을 말 없이 남은 바꾸기 칸은 쓸 데가 없다.
+            closeReplaceBar()
             window?.makeFirstResponder(editor.textView)
             return true
         default:

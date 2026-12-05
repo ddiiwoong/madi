@@ -527,6 +527,57 @@ public final class MarkdownEditorView: NSView {
         textView.showFindIndicator(for: range)
     }
 
+    /// 지금 찾기 질의. 창의 바꾸기 막대가 읽는다.
+    public var searchQuery: String { currentQuery }
+
+    // MARK: 바꾸기
+
+    /// 바꿀 수 있는가. 고칠 수 없게 하는 것은 텍스트 뷰의 `isEditable` 하나이므로(따라 보기, 설정 창의 미리보기)
+    /// 그것만 본다 — `isFollowing` 등을 따로 세면 새로 생기는 '고칠 수 없는' 길을 놓친다.
+    public var canReplace: Bool { textView.isEditable }
+
+    /// 지금 찾은 곳 하나를 바꾸고 **다음 찾은 곳으로** 간다. 실행 취소 한 번에 되돌아간다.
+    ///
+    /// 바꾸기 전에 그 범위가 아직 질의에 맞는지 본다(`DocumentReplace.stillMatches`) — 찾은 뒤 글이
+    /// 바뀌었으면 범위가 낡아 엉뚱한 글자를 바꾼다.
+    @discardableResult
+    public func replaceCurrentMatch(with replacement: String) -> Bool {
+        guard canReplace,
+              let index = searchState.currentIndex,
+              searchState.ranges.indices.contains(index) else { return false }
+        let text = storage.string as NSString
+        guard let edit = DocumentReplace.one(searchState.ranges[index], in: text, query: currentQuery,
+                                             with: replacement),
+              perform(edit, actionName: String(localized: "바꾸기")) else { return false }
+        refreshSearchAfterReplace(caret: edit.selection.location)
+        return true
+    }
+
+    /// 찾은 곳 **모두**를 바꾼다. 바꾼 곳의 수를 돌려준다.
+    ///
+    /// 편집 하나(`DocumentReplace.all`)로 넣으므로 실행 취소도 한 번이고, 다시 칠하기도 그 범위 한 번 +
+    /// 찾기 표시 한 번이다 — 찾은 곳마다 따로 고치면 큰 문서에서 곳마다 다시 칠한다.
+    @discardableResult
+    public func replaceAllMatches(with replacement: String) -> Int {
+        guard canReplace else { return 0 }
+        let text = storage.string as NSString
+        guard let outcome = DocumentReplace.all(in: text, query: currentQuery, with: replacement),
+              perform(outcome.edit, actionName: String(localized: "모두 바꾸기")) else { return 0 }
+        refreshSearchAfterReplace(caret: outcome.edit.selection.location)
+        return outcome.count
+    }
+
+    /// 바꾼 뒤 찾기를 다시 센다 — 바꾼 글에서 캐럿 뒤의 일치가 '지금 찾은 곳'이 된다(없으면 처음으로 돈다).
+    private func refreshSearchAfterReplace(caret: Int) {
+        let text = storage.string as NSString
+        searchState.ranges = DocumentSearch.matches(in: text, query: currentQuery)
+        searchState.currentIndex = DocumentSearch.index(ofMatchAtOrAfter: caret, in: searchState.ranges)
+        restyleAll()
+        if let index = searchState.currentIndex, searchState.ranges.indices.contains(index) {
+            reveal(searchState.ranges[index])
+        }
+    }
+
     public func moveCaret(to range: NSRange) {
         guard NSMaxRange(range) <= storage.length else { return }
         textView.setSelectedRange(NSRange(location: range.location, length: 0))

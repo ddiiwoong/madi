@@ -84,6 +84,12 @@ enum AppMenu {
                     .command),
             Command(String(localized: "이전 찾기"), #selector(DocumentWindowController.findPrevious(_:)), "g",
                     [.command, .shift]),
+            // 찾아 바꾸기 ⌥⌘F — ⌘F(검색)와 ⇧⌘F(파일 브라우저)가 이미 쓰여 ⌥⌘F로 골랐다. 앱의 단축키를
+            // 전부 훑어 ⌥⌘F가 비어 있는 것을 확인했다(명령 표 + 직접 만든 항목). Xcode · VS Code의
+            // 찾아 바꾸기도 ⌥⌘F다. 명령 팔레트(⇧⌘P)는 메뉴 바를 훑으므로 여기 넣으면 따라온다.
+            Command(String(localized: "찾아 바꾸기…"),
+                    #selector(DocumentWindowController.showFindReplaceAction(_:)), "f",
+                    [.command, .option]),
             nil,
             // 줄 편집. 대상 없이 보내 응답자 연쇄로 편집기(`MarkdownEditorView`)에 닿는다 — 검색
             // 칸에 캐럿이 있으면 닿지 않아 회색이 된다. 옮기기는 Xcode의 단축키, 지우기는 VS Code의 것.
