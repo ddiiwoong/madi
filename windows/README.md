@@ -15,6 +15,7 @@ macOS판과 같은 기능을 Windows에서 내는 두 번째 앱입니다(사용
 | `Madi.Windows/` | 창 · 메뉴 · 열기 · 저장 창, 파일 읽고 쓰기, 파일 지켜보기, 닫을 때 묻기, 설정 · 최근 문서 저장, 빠른 열기의 후보, 로컬 그림 읽기, 글꼴 목록 | C# · WPF(.NET 10), [WebView2](https://learn.microsoft.com/microsoft-edge/webview2/) |
 | `Madi.Windows.Tests/` | 껍데기의 파일 로직 시험(xunit v3, Windows에서만) | |
 | `installer/` · `msix/` | 설치 파일(Inno Setup) · Microsoft Store용 MSIX 꾸러미 — `msix/README.md`에 올리는 순서 | Inno Setup 6 · Windows SDK |
+| `winget/` | `winget install ddiiwoong.Madi`의 매니페스트와 그것을 만드는 스크립트 — `winget/README.md`에 내는 순서 | Python 3 · [winget-pkgs](https://github.com/microsoft/winget-pkgs) 스키마 1.28.0 |
 
 - macOS판의 라이브 프리뷰는 `NSLayoutManager`가 마크다운 표식의 글리프를 지우는 데 기대고, Windows에는 그 대응물이 없다.
   CodeMirror 6의 장식(decoration)으로 표식을 숨기는 것은 이미 검증된 길이다(Obsidian의 라이브 프리뷰가 이 방식이다).
@@ -246,7 +247,7 @@ macOS판과 같은 기능을 Windows에서 내는 두 번째 앱입니다(사용
 | 그림 대지를 읽는 쪽 | 편집기(앱 자신)가 `NSPasteboard`를 바로 읽는다 | 정하는 일은 편집기, 클립보드 읽기 · 파일 쓰기는 껍데기 | 웹 쪽에는 클립보드 파일의 경로가 없다 |
 | 그림 끌어다 놓기 | 텍스트 뷰의 끌어놓기 길(`performDragOperation`) | 편집기가 놓은 자리를 알려 주고 껍데기가 경로를 받는다 | 같음 — 웹에는 경로가 없다 |
 | 업데이트 | 받아 서명을 보고 끌 때 바꿔 넣는다 | 받아 체크섬을 보고 끌 때 설치 파일을 조용히 돌린다 | 서명(Authenticode)이 없어 볼 것이 체크섬뿐이다. 설치 파일로 깐 마디만 — 압축 파일을 풀어 쓰는 마디는 받는 페이지만 |
-| 설치 | DMG · Homebrew | 설치 파일(사용자별) · 압축 파일 · Microsoft Store(MSIX — Store가 서명) | winget · 설치 파일의 서명은 판을 낼 때 |
+| 설치 | DMG · Homebrew | 설치 파일(사용자별) · 압축 파일 · winget(`winget/`) · Microsoft Store(MSIX — Store가 서명) | 설치 파일의 서명은 인증서를 정한 뒤 |
 
 ## 빌드 · 실행(Windows)
 
@@ -321,8 +322,15 @@ WACK 보고서), `Madi-windows-x64`(풀어서 `Madi.exe`), `smoke`.
 `madi://`, 설정 ▸ 기본 앱의 목록에 마디(`RegisteredApplications`). `/relaunch=1`을 주면 설치가 끝난 뒤 마디를 켠다(`[Run]`의
 `WantsRelaunch`) — 마디가 끌 때 스스로 깔고 다시 열 때만 쓴다. 기본 앱을 스스로 바꾸지는 않는다 — Windows가 막고, 사람이 고를 일이다
 (도구 ▸ 기본 앱 설정 열기). 지우면 이 항목들을 지운다(설정 · 최근 문서 `%APPDATA%\Madi`는 남긴다). 판 번호는 `Madi.Windows.csproj`의
-`Version`. 아직 하지 않은 것: **서명**(Authenticode 인증서가 필요하다 — 사람이 정할 일), **winget**(판을 낸 뒤 microsoft/winget-pkgs에 PR).
+`Version`. 아직 하지 않은 것: **서명**(Authenticode 인증서가 필요하다 — 사람이 정할 일).
 서명 없이 SmartScreen 경고를 없애는 길은 Microsoft Store다(`msix/` — Store가 서명한다).
+
+### winget — `winget/`
+
+이 설치 파일을 `winget install ddiiwoong.Madi`로 깔 수 있게 하는 매니페스트가 `winget/<판>/`에 있다. `make winget`이 판 번호와
+릴리스의 SHA-256을 읽어 만들고, `.github/workflows/winget.yml`이 `winget validate` 뒤에 그 매니페스트로 실제로 깔아 자리 ·
+제거 항목 · `winget list` · 지우기까지 본다. 매니페스트는 `microsoft/winget-pkgs`에 PR로 내고, 받아들여진 뒤부터 그 명령이 된다 —
+내는 순서와 각 칸을 그렇게 적은 까닭은 `winget/README.md`.
 
 ## 단계
 
@@ -332,6 +340,7 @@ WACK 보고서), `Madi-windows-x64`(풀어서 `Madi.exe`), `smoke`.
 | 1 | 열기 · 편집 · 저장, 기본 라이브 프리뷰, 찾기, 목차, 바깥 변경 다시 읽기 · 따라 보기, `.txt` · `.log` | 끝 |
 | 2 | 표, 체크박스, 다이어그램 · 수식, 그림, 메타데이터 카드, 테마(어두운 테마) · 글꼴 · 글자 크기, 빠른 열기 · 명령 팔레트 | 끝 |
 | 3 | 코드 블록 색, PDF · 프린트, `madi://`, 파일 연결 · 한 번만 켜기, 새 판 확인, LLM 키(macOS판처럼 확인까지), 설치 파일 | 끝 |
-| 4 | 받아서 확인하고 끌 때 설치하는 업데이트(위 '새 판 확인과 업데이트') | 끝 — 서명 · winget은 인증서를 정한 뒤 |
+| 4 | 받아서 확인하고 끌 때 설치하는 업데이트(위 '새 판 확인과 업데이트') | 끝 — 서명은 인증서를 정한 뒤 |
+| winget | 매니페스트(`winget/`) · 만드는 스크립트 · CI의 설치 · 지우기 확인 · 릴리스 순서 | 저장소 쪽 끝 — winget-pkgs PR 머지는 사람(CLA) |
 | Store | MSIX 꾸러미 · 아이콘 · Store판의 다른 점(업데이트는 Store가) · 제출 안내 · 개인정보처리방침(`PRIVACY.md`) | 꾸러미 준비 끝 — 계정 · 이름 예약 · 제출은 사람 |
 | 뒤 | 번역(Edge의 기기 안 Translator API를 WebView2에서 쓸 수 있는지부터) | |
