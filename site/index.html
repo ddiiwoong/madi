@@ -101,12 +101,12 @@
   <div class="wrap split reverse">
     <div>
       <h2><span class="mark" aria-hidden="true">#</span>표 · 다이어그램 · 수식</h2>
-      <p>표는 칸 안에서 줄을 바꾸는 격자로 그리고, 넓은 표는 그 표만 가로로 굴립니다. <code>```mermaid</code> 다이어그램과 <code>$$</code> 수식(KaTeX) 블록은 그림이 됩니다.</p>
+      <p>표는 칸 안에서 줄을 바꾸는 격자로 그리고, 넓은 표는 그 표만 가로로 굴립니다. <code>```mermaid</code> 다이어그램과 <code>$$</code> 수식(KaTeX) 블록은 그림이 되고, 글 안의 <code>$…$</code>는 글줄 안에 조판됩니다.</p>
       <p>고치고 싶으면 그 블록에 캐럿을 넣으면 됩니다. 원문으로 돌아옵니다.</p>
     </div>
     <figure>
-      <img class="shot" src="images/macos-diagrams.png" width="1280" height="1188" loading="lazy"
-           alt="Mermaid 흐름도와 가우스 적분 수식이 그림으로 그려진 문서">
+      <img class="shot" src="images/macos-diagrams.png" width="1246" height="1232" loading="lazy"
+           alt="Mermaid 흐름도, 가우스 적분 수식, 글줄 안의 수식이 그려진 문서">
     </figure>
   </div>
 </section>
@@ -138,7 +138,7 @@
       </div>
       <div class="card">
         <h3>찾기 · 목차 · 빠른 열기</h3>
-        <p>문서 안 검색, 제목으로 만든 목차, 최근 문서와 폴더를 거르는 빠른 열기, 모든 명령을 부르는 명령 팔레트가 있습니다.</p>
+        <p>문서 안 검색과 찾아 바꾸기, 제목으로 만든 목차, 최근 문서와 폴더를 거르는 빠른 열기, 모든 명령을 부르는 명령 팔레트가 있습니다.</p>
       </div>
       <div class="card">
         <h3>로그 따라 보기</h3>
@@ -185,6 +185,7 @@
         <tr><th>하려는 일</th><th>macOS</th><th>Windows</th></tr>
         <tr><td>원본 보기</td><td><kbd>⌘E</kbd></td><td><kbd>Ctrl+E</kbd></td></tr>
         <tr><td>찾기</td><td><kbd>⌘F</kbd></td><td><kbd>Ctrl+F</kbd></td></tr>
+        <tr><td>찾아 바꾸기</td><td><kbd>⌥⌘F</kbd></td><td><kbd>Ctrl+F</kbd>(같은 칸)</td></tr>
         <tr><td>목차</td><td><kbd>⇧⌘O</kbd></td><td><kbd>Ctrl+Shift+O</kbd></td></tr>
         <tr><td>빠른 열기</td><td><kbd>⌥⌘O</kbd></td><td><kbd>Ctrl+Alt+O</kbd></td></tr>
         <tr><td>명령 팔레트</td><td><kbd>⇧⌘P</kbd></td><td><kbd>Ctrl+Shift+P</kbd></td></tr>
@@ -205,12 +206,12 @@
         <tr><th></th><th>macOS</th><th>Windows</th></tr>
         <tr><td>받기</td><td><a href="https://github.com/ddiiwoong/madi/releases/latest">최신 릴리스</a>의 DMG를 열고 마디를 응용 프로그램 폴더로 끌어 넣습니다. 또는 <code>brew install --cask ddiiwoong/tap/madi</code></td><td><a href="https://github.com/ddiiwoong/madi/releases/latest">최신 릴리스</a>의 <code>Madi-&lt;판&gt;-windows-x64-setup.exe</code>를 실행합니다. 관리자 권한 없이 사용자별로 깔립니다.</td></tr>
         <tr><td>요구</td><td>macOS 14 이상 · Apple 실리콘과 Intel(유니버설)</td><td>Windows 10 · 11, x64(ARM64 PC는 x64 에뮬레이션) · Microsoft Edge WebView2 런타임</td></tr>
-        <tr><td>업데이트</td><td>하루 한 번 새 판을 확인하고, 받아 두었다가 마디를 끌 때 바꿔 넣습니다.</td><td>하루 한 번 새 판을 확인해 알립니다.</td></tr>
+        <tr><td>업데이트</td><td>하루 한 번 새 판을 확인하고, 받아 두었다가 마디를 끌 때 바꿔 넣습니다.</td><td>하루 한 번 새 판을 확인하고, 받아 두었다가 마디를 끌 때 설치합니다(0.1.7부터).</td></tr>
         <tr><td>서명</td><td>Developer ID 서명 · Apple 공증 — 처음 열 때 경고가 없습니다.</td><td>설치 파일에 아직 서명이 없어 처음 실행하면 SmartScreen이 "Windows의 PC 보호"를 띄웁니다. <code>추가 정보</code> ▸ <code>실행</code>을 누릅니다.</td></tr>
       </table>
     </div>
     <div class="note">
-      <strong>문서는 밖으로 나가지 않습니다.</strong> 마디가 스스로 보내는 요청은 새 판 확인(GitHub에 판을 묻는 요청 하나)뿐이고 설정에서 끌 수 있습니다. 문서에 적힌 원격 그림도 설정에서 켜기 전에는 받지 않습니다.
+      <strong>문서는 밖으로 나가지 않습니다.</strong> 마디가 스스로 보내는 요청은 새 판 확인과 새 판 받기(둘 다 GitHub)뿐이고 설정에서 끌 수 있습니다. 문서에 적힌 원격 그림도 설정에서 켜기 전에는 받지 않습니다.
     </div>
   </div>
 </section>
