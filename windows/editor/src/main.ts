@@ -682,8 +682,15 @@ async function open(message: Extract<HostMessage, { type: "open" }>): Promise<vo
     const caret = kind === "markdown" && !mode.source ? openingCaret(fresh.doc) : 0;
     view.setState(caret > 0 ? fresh.update({ selection: EditorSelection.cursor(caret) }).state : fresh);
     savedDoc = view.state.doc;
-    if (mode.follow) scrollToEnd();
-    else view.focus();
+    if (mode.follow) {
+      scrollToEnd();
+    } else {
+      // 다른 문서를 열면 맨 위에서 — `setState`는 굴린 자리를 그대로 두어(DOM의 scrollTop) 전 문서에서 내려와 있던 만큼 새 문서의
+      // 가운데가 보였다. 확인 실행에서 앞머리 카드가 화면 밖(뷰포트 52-405, scrollTop 395)이라 그려지지 않은 자리다.
+      // 같은 파일을 다시 읽을 때('다시 읽기' · 바깥 변경)는 보던 자리를 둔다.
+      if (!reload) view.scrollDOM.scrollTop = 0;
+      view.focus();
+    }
     scheduleOutline(0);
     postState();
     const back = documentBytes(view.state.sliceDoc(), opened.stream);
@@ -1046,6 +1053,7 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         blocks: blockReport(view),
         tables: tableReport(view),
         inlineMath: inlineMathReport(view),
+        scrollTop: Math.round(view.scrollDOM.scrollTop),
         tasks: view.dom.querySelectorAll(".cm-md-task").length,
         picker: picker.report,
         formatBar: formatBar.report,

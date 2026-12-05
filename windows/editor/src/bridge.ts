@@ -164,6 +164,8 @@ export type EditorMessage =
           sameSize: boolean; onLine: boolean; around: string;
         }[];
       };
+      /** 굴린 자리(CSS px) — 다른 문서를 열면 0이어야 한다(전 문서의 자리가 남지 않게). */
+      scrollTop: number;
       tasks: number;
       picker: { open: boolean; placeholder: string; query: string; items: number; shown: string[] };
       /** 편집기 바탕 · 글자의 계산된 색 — 테마가 실제로 쓰였는가. */

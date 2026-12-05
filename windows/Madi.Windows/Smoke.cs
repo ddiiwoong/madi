@@ -1045,6 +1045,17 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             // 그리기만 했다 — 파일 바이트는 그대로.
             var after = await File.ReadAllBytesAsync(path);
             Check("인라인 수식 — 저장 바이트는 그대로", after.AsSpan().SequenceEqual(Utf8(InlineMathDocument)), after.Length);
+
+            // 이 문서는 창보다 길다 — 끝으로 내려가 다른 문서를 열면 맨 위가 보여야 한다. 전에는 굴린 자리가 그대로 남아 새 문서의
+            // 가운데가 보였고(`setState`는 DOM의 scrollTop을 건드리지 않는다), 다음 장면의 앞머리 카드가 화면 밖이라 그려지지 않았다.
+            window.Post(new { type = "smoke", action = "scrollEnd" });
+            var scrolled = await DigestUntil(message => Number(message, "scrollTop") > 0, seconds: 10);
+            Check("인라인 수식 — 수식이 많은 이 문서는 창보다 길다(다음 검사의 전제)", Number(scrolled, "scrollTop") > 0, Number(scrolled, "scrollTop"));
+            await window.LoadFileAsync(Path.Combine(directory, "tables.md"));
+            var reopened = await DigestUntil(message => Number(message, "scrollTop") == 0, seconds: 10);
+            Check("문서를 열면 맨 위에서 — 전에 굴린 자리가 남지 않는다",
+                Number(reopened, "scrollTop") == 0,
+                new { before = Number(scrolled, "scrollTop"), after = Number(reopened, "scrollTop") });
         });
 
         // 6. 블록 그림 — 앞머리 · 표 · 다이어그램 · 수식 둘 · 그림, 할 일 상자를 누르면 파일의 글자 하나가 바뀐다
