@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -26,6 +27,8 @@ namespace Madi;
 /// <c>blocks-end.png</c>)</item>
 /// <item>표 — 열이 많아도 머리 칸이 한 줄이고(음절마다 꺾이지 않는다) 넘치는 표만 가로로 굴리는지, 칸 안의 <c>&lt;br&gt;</c>이 줄바꿈인지
 /// (<c>tables.png</c>)</item>
+/// <item>각주 — 참조 <c>[^1]</c>과 정의 줄의 라벨이 작은 위첨자인지, 정의 없는 참조는 쓴 그대로인지, Ctrl+클릭으로 정의 ↔ 첫 참조를
+/// 오가는지(<c>footnotes.png</c>)</item>
 /// <item>명령 팔레트 · 빠른 열기가 거르는지(<c>palette.png</c> · <c>quickopen.png</c>)</item>
 /// <item>한 번만 켜기 · <c>madi://</c> — 두 번째로 켠 마디가 넘기고 끝나는지, open(줄) · append(묻고) · new(제목 · 경로) ·
 /// 네트워크 경로 거절</item>
@@ -854,6 +857,87 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 && Shows(barePlain) && Field(bareCtrl, "cursor") == "pointer"
                 && !Flag(textPlain, "link") && Field(textCtrl, "cursor") != "pointer",
                 new { linkPlain, linkCtrl, barePlain, bareCtrl, textPlain, textCtrl });
+        });
+
+        // 2¹⁵/₁₆. 각주 — 참조 `[^1]`은 괄호가 접히고 라벨이 작은 위첨자로, 정의 줄은 `[^`와 `]: `가 접히고 라벨이 위첨자 머리로(macOS판과 같다).
+        //     진짜 Ctrl+클릭으로 오간다: 참조에서 정의의 글 앞으로, 정의의 라벨에서 첫 참조 뒤로. 브라우저는 열리지 않는다(문서 안에서 움직인다).
+        await Scenario("각주", async () =>
+        {
+            var path = Path.Combine(directory, "footnotes.md");
+            const string text = "첫 문단[^1]이다.\n\n둘째 문단[^note]과 정의 없는[^없음] 참조.\n\n[^1]: 각주 글\n[^note]: 두 번째 각주\n";
+            var original = Utf8(text);
+            await File.WriteAllBytesAsync(path, original);
+            await window.LoadFileAsync(path);
+            window.Activate();
+            await window.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}");
+            window.Post(new { type = "smoke", action = "focus" });
+            async Task<JsonElement> Digest()
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "digest" });
+                return await WaitFor("digest");
+            }
+            Task Mouse(string kind, double x, double y, int buttons, int modifiers) =>
+                window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                {
+                    type = kind, x, y, button = "left", buttons, clickCount = 1, modifiers,
+                }));
+            // 라벨 글자의 화면 자리 — 접힌 `[^` 사이에 있어도 그려진 자리를 받는다.
+            async Task<(double X, double Y)> Label(string around)
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "charBox", text = around, index = 2 });
+                var box = await WaitFor("box");
+                if (!Flag(box, "found")) throw new InvalidOperationException($"'{around}'의 라벨을 찾지 못했다");
+                return (Real(box, "x"), Real(box, "y"));
+            }
+            async Task<int> CtrlClick(string around)
+            {
+                var (x, y) = await Label(around);
+                await Mouse("mousePressed", x, y, 1, 2); // 2 = Ctrl
+                await Task.Delay(60);
+                await Mouse("mouseReleased", x, y, 0, 2);
+                await Task.Delay(300);
+                return Number(Child(await Digest(), "selection"), "from");
+            }
+
+            window.Post(new { type = "smoke", action = "caret", at = text.Length - 1 }); // 마지막 정의 줄 — 위의 줄들은 꾸민 모습
+            await Task.Delay(300);
+            var shown = await Digest();
+            var footnotes = Child(shown, "footnotes").ValueKind == JsonValueKind.Array
+                ? Child(shown, "footnotes").EnumerateArray().ToList() : [];
+            // 네 자리: 참조 둘(`1` · `note`)과 정의 둘(`1` · `note` — 캐럿이 있는 정의 줄도 라벨은 위첨자다). 정의 없는 `없음`은 없다.
+            Check("각주 — 참조와 정의의 라벨이 작은 위첨자(올려 그린다), 괄호는 접힌다",
+                footnotes.Select(label => Field(label, "text")).SequenceEqual(new string?[] { "1", "note", "1", "note" })
+                && footnotes.Select(label => Field(label, "role")).SequenceEqual(
+                    new string?[] { "reference", "reference", "definition", "definition" })
+                && footnotes.All(label => Field(label, "verticalAlign") != "baseline" && Field(label, "fontSize") is { } size
+                    && double.Parse(size.Replace("px", ""), CultureInfo.InvariantCulture) < 15)
+                && Field(shown, "firstLine") == "첫 문단1이다.",
+                new
+                {
+                    footnotes = footnotes.Select(label => new
+                    {
+                        text = Field(label, "text"), role = Field(label, "role"),
+                        size = Field(label, "fontSize"), align = Field(label, "verticalAlign"),
+                    }),
+                    firstLine = Field(shown, "firstLine"),
+                });
+            // 정의가 없는 `[^없음]`은 각주가 아니다 — 쓴 그대로 보인다(참조 링크와 같은 약속).
+            Check("각주 — 정의 없는 참조는 위첨자가 아니라 쓴 그대로",
+                footnotes.All(label => Field(label, "text") != "없음"),
+                footnotes.Select(label => Field(label, "text")));
+
+            var toDefinition = await CtrlClick("[^1]이다");
+            var toReference = await CtrlClick("[^1]: ");
+            Check("각주 — Ctrl+클릭으로 오간다(참조 → 정의의 글 앞, 정의 → 첫 참조 뒤)",
+                toDefinition == text.IndexOf("각주 글", StringComparison.Ordinal)
+                && toReference == text.IndexOf("[^1]", StringComparison.Ordinal) + "[^1]".Length,
+                new { toDefinition, toReference, definition = text.IndexOf("각주 글", StringComparison.Ordinal) });
+
+            await Capture("footnotes.png");
+            var untouched = await File.ReadAllBytesAsync(path);
+            Check("각주 — 오가도 파일은 그대로", untouched.AsSpan().SequenceEqual(original), new { bytes = untouched.Length });
         });
 
         // 3. 로그 — 따라 보기, 끝에 붙는 줄, 둘로 나눠 쓴 한 글자
