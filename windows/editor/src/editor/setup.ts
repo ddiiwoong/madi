@@ -176,6 +176,10 @@ export const look = EditorView.theme({
   [lastOf(".cm-md-line-frontmatter")]: { borderBottomLeftRadius: "10px", borderBottomRightRadius: "10px", paddingBottom: "8px" },
   // 문법 색도 마크다운의 것이라 끈다 — `key: 값` 줄 밑의 `---`를 제목 밑줄로 읽어 줄들이 굵게, `  - 항목`의 `-`가 흐리게 칠해졌다.
   ".cm-md-line-frontmatter span": { fontWeight: "inherit", fontStyle: "inherit", color: "inherit", textDecoration: "inherit" },
+  // 각주 라벨 — 그 자리 글꼴의 작은 위첨자, 링크 색(macOS판 `footnoteAttributes`: 0.72배 크기, 본문 크기의 0.36배 올림 = 제 크기의 0.5배).
+  // 제목 안의 각주는 제목 크기를 따른다(`em`이라 저절로). 정의 줄의 라벨은 뒤에 숨을 조금 두어 각주 글과 붙지 않게.
+  ".cm-md-footnote": { fontSize: "0.72em", verticalAlign: "0.5em", lineHeight: "0", color: v("link") },
+  ".cm-md-footnote-definition": { paddingRight: "0.35em" },
   ".cm-md-bullet": { display: "inline-block", minWidth: "0.9em", fontSize: "0.5em", verticalAlign: "0.3em", color: v("text") },
   ".cm-md-rule": { display: "inline-block", width: "100%", borderTop: `1px solid ${v("rule")}`, verticalAlign: "middle" },
   // 할 일 — 조용한 둥근 상자. 끝낸 일은 회색 체크(글은 흐리게 긋는다 — macOS판과 같은 규칙).
