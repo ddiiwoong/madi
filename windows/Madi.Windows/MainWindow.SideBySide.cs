@@ -1,0 +1,227 @@
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+
+namespace Madi;
+
+/// <summary>
+/// 원문·번역 나란히 보기 — 번역본을 **원문 창 바로 옆의 새 창 · 새 파일**로 연다(`도구 ▸ 원문·번역 나란히 보기`, Ctrl+Alt+T).
+///
+/// <b>macOS판과 다른 점과 그 까닭.</b> macOS판은 한 창을 좌우로 나눠 오른쪽 칸에 번역본 문서를 보인다
+/// (<c>Sources/Madi/App/SideBySideTranslation.swift</c>) — ⌘S · ⌘Z가 무엇에 걸리는지는 캐럿이 있는 쪽이 답한다. Windows판은
+/// <b>창 하나가 문서 하나</b>다(WebView2 하나가 문서 하나를 그린다). 그래서 사용자가 말한 그대로 "옆에 새로운 창과 새로운
+/// 파일"을 띄우고, 두 창이 모니터의 작업 영역을 반씩 쓴다. 그 덕에 Ctrl+S · Ctrl+Z · 편집됨 표시는 **각 창이 자기 문서에**
+/// 걸고(껍데기가 고를 것이 없다), 대신 이 파일이 두 창을 잇는 일을 맡는다.
+///
+/// 이 껍데기가 하는 일은 셋이다.
+/// 1. <b>창 자리</b> — 작업 영역을 반으로(<see cref="SideBySideLayout"/>), 끌 때는 사람이 원문 창을 건드리지 않았을 때만 되돌린다.
+/// 2. <b>메시지 잇기</b> — 블록 스크롤 자리 · 띠 · 다시 번역 · 다시 번역한 글을 짝지은 창에 넘긴다. 블록을 짝짓는 셈은
+///    편집기 쪽에 있다(<c>editor/sidebyside.ts</c> · <c>core/blockalign.ts</c>) — 두 창이 같은 규칙으로 블록을 세야 한다.
+/// 3. <b>덮기 전에 묻기</b> — 번역본을 사람이 고쳤으면 다시 번역이 그것을 덮으므로, 그 창에서 묻는다.
+/// </summary>
+public sealed partial class MainWindow
+{
+    /// <summary>짝지은 창. 번역본 창에서는 원문 창, 원문 창에서는 번역본 창이다. 짝이 없으면 null.</summary>
+    private MainWindow? sideBySidePartner;
+
+    /// <summary>이 창이 번역본 창인가(원문 창이면 거짓). 짝이 없으면 뜻이 없다.</summary>
+    private bool sideBySideIsTranslation;
+
+    /// <summary>나란히 보기를 켤 때의 원문 창 자리 · 상태 · 가장 작은 크기. 끌 때 되돌린다.</summary>
+    private (Rect Bounds, WindowState State, double MinWidth, double MinHeight)? sideBySideBefore;
+
+    /// <summary>우리가 놓아 둔 자리. 끌 때 창이 여기 그대로 있어야 되돌린다 — 사람이 옮겼으면 그대로 둔다.</summary>
+    private Rect? sideBySideAssigned;
+
+    /// <summary>확인 실행 · 시험이 본다 — 이 창의 짝과 자리.</summary>
+    internal MainWindow? SideBySidePartner => sideBySidePartner;
+
+    internal string SideBySideRole =>
+        sideBySidePartner is null ? "none" : sideBySideIsTranslation ? "translation" : "source";
+
+    /// <summary>
+    /// 번역본을 옆 창으로 연다. 편집기가 문서 전체를 옮긴 뒤 부른다(<c>sideBySideOpen</c>).
+    ///
+    /// 이미 열려 있으면 그 창을 앞으로 — 같은 문서를 두 번 옮기지 않는다(편집기도 그 길로 보내지만, 창 쪽에서도 막는다).
+    /// </summary>
+    private void OpenSideBySide(string text, string? suggestedName, string targetLanguage)
+    {
+        if (sideBySidePartner is { } already)
+        {
+            Bring(already);
+            return;
+        }
+        var name = suggestedName is { Length: > 0 } ? suggestedName : $"{State.Name}.{targetLanguage}.md";
+        var translation = new MainWindow(new LaunchOptions(null, null));
+        translation.WhenLoaded(window =>
+        {
+            // 자리를 먼저 알린다 — 편집기가 `compose`로 받은 글을 '번역본'으로 기억해야 다시 번역 전에 고쳤는지 가릴 수 있다.
+            window.Post(new { type = "sideBySideRole", role = "translation" });
+            window.Post(new { type = "compose", text, name });
+        });
+        Link(translation);
+        translation.Show();
+        PlaceSideBySide(translation);
+        Post(new { type = "sideBySideRole", role = "source" });
+    }
+
+    private void Link(MainWindow translation)
+    {
+        sideBySidePartner = translation;
+        sideBySideIsTranslation = false;
+        translation.sideBySidePartner = this;
+        translation.sideBySideIsTranslation = true;
+    }
+
+    /// <summary>
+    /// 두 창을 작업 영역의 왼쪽 · 오른쪽 절반에. 최대화돼 있으면 풀고 옮긴다.
+    ///
+    /// 작업 영역은 물리 화소로 오고(<see cref="WindowFrame.WorkArea"/>) WPF의 창 자리는 장치 독립 단위다 — 원문 창의
+    /// 배율로 바꾼다(두 창이 같은 모니터에 가므로 배율도 같다).
+    /// </summary>
+    private void PlaceSideBySide(MainWindow translation)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var area = SideBySideLayout.ToDeviceIndependent(WindowFrame.WorkArea(this), dpi.DpiScaleX, dpi.DpiScaleY);
+        var (left, right) = SideBySideLayout.Halves(area);
+        ApplySideBySideBounds(left);
+        translation.ApplySideBySideBounds(right);
+    }
+
+    /// <summary>
+    /// 이 창을 그 자리에. <b>최소 폭을 함께 내린다</b> — 좁은 화면(CI는 1024×768)에서는 절반이 평소 최소 폭보다 좁고,
+    /// 그대로 두면 두 창이 겹친다. 끌 때 원래 값으로 돌린다.
+    /// </summary>
+    private void ApplySideBySideBounds(Rect bounds)
+    {
+        sideBySideBefore ??= (new Rect(Left, Top, Width, Height), WindowState, MinWidth, MinHeight);
+        if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+        MinWidth = Math.Min(MinWidth, bounds.Width);
+        MinHeight = Math.Min(MinHeight, bounds.Height);
+        Left = bounds.X;
+        Top = bounds.Y;
+        Width = bounds.Width;
+        Height = bounds.Height;
+        sideBySideAssigned = new Rect(Left, Top, Width, Height);
+    }
+
+    /// <summary>나란히 보기를 끝낸다 — 번역본 창을 닫는다. 그 창이 고쳐져 있으면 닫기 전에 묻는다(취소하면 그대로).</summary>
+    private void CloseSideBySide()
+    {
+        var partner = sideBySidePartner;
+        if (partner is null) return;
+        (sideBySideIsTranslation ? this : partner).Close();
+    }
+
+    /// <summary>
+    /// 창이 닫혔다 — 짝을 끊는다. <see cref="Window.Closed"/>에서 부른다(닫기를 취소하면 여기 오지 않는다).
+    ///
+    /// 번역본 창이 닫혔으면 원문 창을 원래 자리로 되돌린다. 원문 창이 먼저 닫혔으면 번역본 창은 **자기 문서로 남는다**
+    /// — 연결만 끊긴다(저장하지 않은 글을 창째 없애지 않는다).
+    /// </summary>
+    private void EndSideBySide()
+    {
+        var partner = sideBySidePartner;
+        if (partner is null) return;
+        sideBySidePartner = null;
+        partner.sideBySidePartner = null;
+        if (partner.editorReady) partner.Post(new { type = "sideBySideRole", role = "none" });
+        if (sideBySideIsTranslation) partner.RestoreAfterSideBySide();
+        sideBySideBefore = null;
+        sideBySideAssigned = null;
+    }
+
+    /// <summary>
+    /// 원래 자리 · 크기로. <b>그 사이에 사람이 창을 옮기거나 크기를 바꿨으면 그대로 둔다</b> — 우리가 놓아 둔 자리에
+    /// 그대로 있을 때만 되돌린다(macOS판과 같은 약속). 최소 폭은 언제나 돌린다(그것은 사람이 만지는 값이 아니다).
+    /// </summary>
+    private void RestoreAfterSideBySide()
+    {
+        if (sideBySideBefore is not { } before) return;
+        sideBySideBefore = null;
+        var assigned = sideBySideAssigned;
+        sideBySideAssigned = null;
+        MinWidth = before.MinWidth;
+        MinHeight = before.MinHeight;
+        if (assigned is not { } placed || !SideBySideLayout.StillPlaced(placed, new Rect(Left, Top, Width, Height))) return;
+        if (before.State == WindowState.Maximized)
+        {
+            WindowState = WindowState.Maximized;
+            return;
+        }
+        Left = before.Bounds.X;
+        Top = before.Bounds.Y;
+        Width = before.Bounds.Width;
+        Height = before.Bounds.Height;
+    }
+
+    // MARK: 짝지은 창에 넘기기
+
+    private void ToPartner(object message)
+    {
+        if (sideBySidePartner is { } partner && partner.editorReady) partner.Post(message);
+    }
+
+    /// <summary>편집기가 보낸 나란히 보기 메시지. 넘겨 주는 것과, 창을 놓고 묻는 것.</summary>
+    private void OnSideBySideMessage(string? type, JsonElement message)
+    {
+        switch (type)
+        {
+            case "sideBySideOpen":
+            {
+                var language = "en";
+                if (message.TryGetProperty("direction", out var pair) && pair.ValueKind == JsonValueKind.Object)
+                {
+                    language = Field(pair, "target") ?? "en";
+                }
+                OpenSideBySide(Field(message, "text") ?? "", Field(message, "suggestedName"), language);
+                break;
+            }
+            case "sideBySideClose":
+                CloseSideBySide();
+                break;
+            case "sideBySideBring":
+                if (sideBySidePartner is { } partner) Bring(partner);
+                break;
+            case "sideBySideScroll":
+                ToPartner(new
+                {
+                    type = "sideBySideScroll",
+                    position = Real(message, "position"),
+                    keys = Strings(message, "keys"),
+                });
+                break;
+            case "sideBySideSourceChanged":
+                ToPartner(new
+                {
+                    type = "sideBySideBand",
+                    shown = message.TryGetProperty("changed", out var changed) && changed.ValueKind == JsonValueKind.True,
+                });
+                break;
+            case "sideBySideRetranslate":
+            {
+                // 번역본을 고쳤으면 **이 창에서** 묻는다 — 덮이는 문서가 이 창의 것이다.
+                var edited = message.TryGetProperty("edited", out var dirty) && dirty.ValueKind == JsonValueKind.True;
+                if (edited && !ConfirmOverwriteTranslation()) break;
+                ToPartner(new { type = "sideBySideRetranslate" });
+                break;
+            }
+            case "sideBySideReplace":
+                ToPartner(new { type = "sideBySideReplace", text = Field(message, "text") ?? "" });
+                break;
+        }
+    }
+
+    private static double Real(JsonElement message, string name) =>
+        message.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
+        && value.TryGetDouble(out var number) ? number : 0;
+
+    private bool ConfirmOverwriteTranslation()
+    {
+        if (smoke is not null || SmokeMode) return true;
+        var answer = MessageBox.Show(this,
+            "번역본을 고쳤습니다. 다시 번역하면 고친 것이 사라집니다.\n\n다시 번역할까요?",
+            "마디 번역", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        return answer == MessageBoxResult.Yes;
+    }
+}

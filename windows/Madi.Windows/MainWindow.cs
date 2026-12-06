@@ -166,6 +166,8 @@ public sealed partial class MainWindow : Window
         {
             watcher?.Dispose();
             baseline?.Dispose();
+            // 나란히 보기의 짝을 끊는다 — 번역본 창이 닫혔으면 원문 창을 원래 자리로 되돌린다.
+            EndSideBySide();
             Windows.Remove(this);
         };
 
@@ -284,6 +286,9 @@ public sealed partial class MainWindow : Window
             // 저장소(`CredentialStore`)는 남긴다 — 교정을 넣을 때 여기와 명령 목록(`core/catalog.ts`)에 다시 단다.
             // 번역(기기 안, Bergamot) — macOS판 도구 메뉴의 `Apple 번역 ⌘⇧T` · `번역 언어 선택… ⌥⌘⇧T` 자리.
             tools.Items.Add(Item("번역(_T)", "Ctrl+Shift+T", () => Run("translate")));
+            // 나란히 보기 — macOS판 `원문·번역 나란히 보기 ⌃⌘T` 자리. Windows판은 원문 창 **옆의 새 창**이다
+            // (창 하나가 문서 하나 — `MainWindow.SideBySide.cs`).
+            tools.Items.Add(Item("원문·번역 나란히 보기(_S)", "Ctrl+Alt+T", () => Run("translateSideBySide")));
             tools.Items.Add(Item("번역 언어 선택(_L)…", "Ctrl+Alt+Shift+T", () => Run("translateLanguage")));
             tools.Items.Add(new Separator());
             tools.Items.Add(Item("기본 앱 설정 열기(_D)…", "", OpenDefaultAppsSettings));
@@ -593,8 +598,15 @@ public sealed partial class MainWindow : Window
                 case "translationModels":
                     await ReplyTranslationModelsAsync(Number(message, "id"), message);
                     break;
-                case "composeNew":
-                    ComposeInNewWindow(Field(message, "text") ?? "", Field(message, "suggestedName"));
+                // 원문·번역 나란히 보기 — 창을 놓고 짝을 맺는 일과 두 창 사이의 메시지(`MainWindow.SideBySide.cs`).
+                case "sideBySideOpen":
+                case "sideBySideClose":
+                case "sideBySideBring":
+                case "sideBySideScroll":
+                case "sideBySideSourceChanged":
+                case "sideBySideRetranslate":
+                case "sideBySideReplace":
+                    OnSideBySideMessage(type, message);
                     break;
                 case "notice":
                     ShowNotice(Field(message, "message") ?? "", Field(message, "recovery"));

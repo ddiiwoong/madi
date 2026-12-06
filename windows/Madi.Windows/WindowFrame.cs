@@ -195,6 +195,36 @@ internal static class WindowFrame
         Thread.Sleep(200);
     }
 
+    /// <summary>
+    /// 화면 전체를 찍는다(주 모니터) — 창 하나가 아니라 **두 창이 옆에 붙은 모습**을 남기려고. 나란히 보기의 확인 실행이 쓴다.
+    /// CI는 끝에 한 장을 PowerShell로 찍는데, 그 장면은 그때 이미 지나가 있다.
+    /// </summary>
+    public static void CaptureScreen(string path)
+    {
+        var width = GetSystemMetrics(SmCxScreen);
+        var height = GetSystemMetrics(SmCyScreen);
+        var screen = GetDC(IntPtr.Zero);
+        var memory = CreateCompatibleDC(screen);
+        var bitmap = CreateCompatibleBitmap(screen, width, height);
+        var old = SelectObject(memory, bitmap);
+        try
+        {
+            BitBlt(memory, 0, 0, width, height, screen, 0, 0, 0x00CC0020 /* SRCCOPY */);
+            SelectObject(memory, old);
+            var source = Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using var stream = File.Create(path);
+            encoder.Save(stream);
+        }
+        finally
+        {
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
     /// <summary>창이 있는 모니터의 작업 영역(작업 표시줄을 뺀 곳, 물리 화소).</summary>
     public static System.Windows.Rect WorkArea(Window window)
     {

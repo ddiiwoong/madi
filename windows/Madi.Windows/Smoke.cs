@@ -1760,7 +1760,8 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             // 실제로 영어가 됐다 — 같은 글이 그대로 돌아온 것을 '번역했다'로 읽지 않는다.
             var latin = text.Count(char.IsAsciiLetter);
             Check("번역 — 글이 실제로 영어가 됐다", latin > 120 && text != source, new { latin, same = text == source });
-            Check("번역 — 번역본은 원본을 덮지 않고 새 창으로 열린다(이름은 foo.en.md)",
+            // 문서 전체 번역은 0.1.9부터 **원문 창 옆의 새 창**으로 연다(나란히 보기) — 창 자리와 잇기는 다음 장면이 잰다.
+            Check("번역 — 번역본은 원본을 덮지 않고 원문 창 옆의 새 창으로 열린다(이름은 foo.en.md)",
                 translated is not null && Field(result, "text") != source && File.ReadAllText(path) == source,
                 new { opened = translated is not null, name = translated?.State.Name });
             if (translated is not null)
@@ -1818,6 +1819,180 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Check("번역 — 받은 뒤에는 두 방향 모두 바로 번역할 수 있다",
                 readyAfter.Contains("ko-en") && readyAfter.Contains("en-ko"), readyAfter);
             Check("번역 — 끝나면 진행 창이 사라진다", !Flag(Child(after, "translation"), "shown"), Child(after, "translation"));
+        });
+
+
+        // 10¾. 원문·번역 나란히 보기 — 번역본을 **원문 창 옆의 새 창 · 새 파일**로(`도구 ▸ 원문·번역 나란히 보기`, Ctrl+Alt+T).
+        //      번역 장면이 모델을 이미 받아 두었으므로 여기서는 창과 잇기만 잰다: 두 창이 한 모니터의 왼쪽 · 오른쪽 절반에
+        //      겹치지 않고 있는가, 한쪽을 굴리면 다른 쪽이 **맞는 블록으로** 따라오는가, 원문을 고치면 띠가 뜨고 다시 번역이
+        //      되는가, 끄면 원문 창이 원래 자리로 오는가. 화면 전체를 한 장 찍는다 — 창 하나가 아니라 **둘이 옆에 붙은 모습**이
+        //      이 기능의 증거다.
+        await Scenario("나란히 보기", async () =>
+        {
+            // 블록이 여럿이고 창보다 긴 문서 — 굴려서 따라오는지를 보려면 굴릴 자리가 있어야 한다.
+            var source = "# 나란히 보기\n\n" + string.Concat(Enumerable.Range(1, 12).Select(number => string.Join("\n", [
+                $"## 절 {number}",
+                "",
+                $"{number}번째 절입니다. **굵게**와 `인라인 코드`가 든 문단이고, 번역해도 블록 구조는 그대로입니다.",
+                "",
+                $"- 항목 {number}-가",
+                $"- 항목 {number}-나",
+                "",
+                "",
+            ]))));
+            var path = Path.Combine(directory, "sidebyside.md");
+            await File.WriteAllBytesAsync(path, Utf8(source));
+            await window.LoadFileAsync(path);
+            window.WindowState = WindowState.Normal;
+            window.Activate();
+            await Task.Delay(400);
+            var before = WindowFrame.Bounds(window);
+            string Box(System.Windows.Rect rect) => $"{rect.Left},{rect.Top} {rect.Width}x{rect.Height}";
+
+            var windowsBefore = MainWindow.OpenWindows.ToList();
+            var notesBefore = MainWindow.SmokeNotes.Count;
+            MainWindow? translated = null;
+            MainWindow.Observer = (from, message) =>
+            {
+                if (from != window) others.Writer.TryWrite((from, message));
+            };
+            try
+            {
+                DrainOthers();
+                var started = Stopwatch.StartNew();
+                window.Run("translateSideBySide");
+                // 알림이 뜨면 바로 멈춘다 — 번역이 실패했으면 그 까닭이 알림에 있다.
+                var deadline = DateTime.UtcNow.AddMinutes(8);
+                while (DateTime.UtcNow < deadline)
+                {
+                    translated = MainWindow.OpenWindows.Except(windowsBefore).FirstOrDefault();
+                    if (translated is not null || MainWindow.SmokeNotes.Count > notesBefore) break;
+                    await Task.Delay(300);
+                }
+                if (translated is null)
+                {
+                    Check("나란히 보기 — 번역본이 원문 창 옆의 새 창으로 열린다", false, new
+                    {
+                        seconds = Math.Round(started.Elapsed.TotalSeconds, 1),
+                        notes = MainWindow.SmokeNotes.Skip(notesBefore).ToList(),
+                        route = MainWindow.ReadTranslationRouteLog(),
+                    });
+                    return;
+                }
+                var pane = translated;
+                await WaitForOther(pane, "state", message => Flag(message, "dirty"), seconds: 180);
+                notes.Add($"나란히 보기: 번역 {started.Elapsed.TotalSeconds:F1}초, 원문 {source.Length}자");
+
+                // 1) 두 창이 한 모니터의 왼쪽 · 오른쪽 절반에, 겹치지 않고.
+                await Task.Delay(600);
+                var area = WindowFrame.WorkArea(window);
+                var left = WindowFrame.Bounds(window);
+                var right = WindowFrame.Bounds(pane);
+                var overlap = System.Windows.Rect.Intersect(left, right);
+                var side = new
+                {
+                    area = Box(area), left = Box(left), right = Box(right),
+                    overlap = overlap.IsEmpty ? "없음" : Box(overlap),
+                };
+                Check("나란히 보기 — 두 창이 한 모니터의 왼쪽 · 오른쪽 절반에 겹치지 않고 있다",
+                    Math.Abs(left.Left - area.Left) <= 2 && Math.Abs(right.Right - area.Right) <= 2
+                    && left.Right <= right.Left + 2 && Math.Abs(left.Top - right.Top) <= 2
+                    && Math.Abs(left.Height - right.Height) <= 2
+                    && (overlap.IsEmpty || overlap.Width <= 2),
+                    side);
+                Check("나란히 보기 — 번역본은 저장하지 않은 새 파일이고 이름은 원문 이름에 대상 언어를 끼운 것이다",
+                    pane.State.Name == "sidebyside.en.md" && pane.State.Path is null && pane.State.Dirty,
+                    new { name = pane.State.Name, path = pane.State.Path, dirty = pane.State.Dirty });
+                Check("나란히 보기 — 원문 파일은 그대로다", File.ReadAllText(path) == source);
+
+                // 2) 원문을 굴리면 번역본이 **맞는 블록으로** 따라온다. 블록 좌표로 견준다(픽셀로는 두 문서의 높이가 다르다).
+                async Task<JsonElement> Other(MainWindow from)
+                {
+                    from.Post(new { type = "smoke", action = "digest" });
+                    return await WaitForOther(from, "digest", seconds: 60);
+                }
+                var mineBefore = await Digest();
+                var theirsBefore = await Other(pane);
+                window.Post(new { type = "smoke", action = "scrollEnd" });
+                await Task.Delay(1200);
+                var mineEnd = await Digest();
+                var theirsEnd = await Other(pane);
+                double Position(JsonElement digest) => Real(Child(digest, "sideBySide"), "position");
+                int Blocks(JsonElement digest) => Number(Child(digest, "sideBySide"), "blocks");
+                var followed = new
+                {
+                    beforeSource = Position(mineBefore), beforeTarget = Position(theirsBefore),
+                    afterSource = Position(mineEnd), afterTarget = Position(theirsEnd),
+                    blocks = new { source = Blocks(mineEnd), target = Blocks(theirsEnd) },
+                    roles = new { source = Field(Child(mineEnd, "sideBySide"), "role"), target = Field(Child(theirsEnd, "sideBySide"), "role") },
+                };
+                Check("나란히 보기 — 원문을 굴리면 번역본이 같은 블록으로 따라온다",
+                    Field(Child(mineEnd, "sideBySide"), "role") == "source"
+                    && Field(Child(theirsEnd, "sideBySide"), "role") == "translation"
+                    && Position(mineBefore) <= 0.05 && Position(theirsBefore) <= 0.05
+                    && Position(mineEnd) > 1 && Math.Abs(Position(mineEnd) - Position(theirsEnd)) <= 1.0,
+                    followed);
+
+                // 3) 원문을 고치면 번역본 창에 띠가 뜬다. 되돌려 같아지면 띠도 사라진다.
+                Check("나란히 보기 — 고치기 전에는 띠가 없다", !Flag(Child(theirsEnd, "sideBySide"), "band"),
+                    Child(theirsEnd, "sideBySide"));
+                window.Post(new { type = "smoke", action = "type", at = 0, text = "덧붙인 글. " });
+                var withBand = default(JsonElement);
+                var bandUntil = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < bandUntil)
+                {
+                    withBand = await Other(pane);
+                    if (Flag(Child(withBand, "sideBySide"), "band")) break;
+                    await Task.Delay(400);
+                }
+                Check("나란히 보기 — 원문이 바뀌면 번역본 창에 '원문이 바뀌었습니다 · 다시 번역' 띠가 뜬다",
+                    Flag(Child(withBand, "sideBySide"), "band"), Child(withBand, "sideBySide"));
+                window.Run("undo");
+                await Task.Delay(800);
+                var undone = await Other(pane);
+                Check("나란히 보기 — 되돌려 원문이 같아지면 띠도 사라진다",
+                    !Flag(Child(undone, "sideBySide"), "band"), Child(undone, "sideBySide"));
+
+                // 4) 다시 번역 — 띠의 단추를 사람이 누른 것처럼. 바뀐 문단만 번역기에 가므로 짧다.
+                window.Post(new { type = "smoke", action = "type", at = 0, text = "새 문단입니다.\n\n" });
+                await Task.Delay(800);
+                var textBefore = Field(await Other(pane), "text") ?? "";
+                pane.Post(new { type = "smoke", action = "sideBySideRetranslate" });
+                var retranslated = "";
+                var retryUntil = DateTime.UtcNow.AddMinutes(5);
+                while (DateTime.UtcNow < retryUntil)
+                {
+                    var now = await Other(pane);
+                    retranslated = Field(now, "text") ?? "";
+                    if (retranslated != textBefore && !Flag(Child(now, "sideBySide"), "band")) break;
+                    await Task.Delay(700);
+                }
+                Check("나란히 보기 — 띠의 '다시 번역'은 번역본을 새로 채우고 띠를 거둔다",
+                    retranslated != textBefore && retranslated.Length > 0,
+                    new { before = textBefore.Length, after = retranslated.Length });
+
+                // 화면 전체 한 장 — 두 창이 옆에 붙은 모습.
+                WindowFrame.CaptureScreen(Path.Combine(directory, "sidebyside.png"));
+
+                // 5) 끄면 번역본 창이 닫히고 원문 창이 원래 자리로 온다.
+                window.Run("translateSideBySide");
+                var closed = await Until(() => MainWindow.OpenWindows.Contains(pane) ? null : "닫힘", 20);
+                await Task.Delay(800);
+                var restored = WindowFrame.Bounds(window);
+                Check("나란히 보기 — 끄면 번역본 창이 닫히고 원문 창이 원래 자리 · 크기로 돌아온다",
+                    closed is not null && Math.Abs(restored.Left - before.Left) <= 3 && Math.Abs(restored.Top - before.Top) <= 3
+                    && Math.Abs(restored.Width - before.Width) <= 3 && Math.Abs(restored.Height - before.Height) <= 3,
+                    new { closed, before = Box(before), afterPlacing = Box(left), restored = Box(restored) });
+                var ended = await Digest();
+                Check("나란히 보기 — 끄면 원문 창의 짝도 끊긴다",
+                    Field(Child(ended, "sideBySide"), "role") == "none" && window.SideBySidePartner is null,
+                    Child(ended, "sideBySide"));
+            }
+            finally
+            {
+                MainWindow.Observer = null;
+                foreach (var extra in MainWindow.OpenWindows.Where(other => other != window).ToList()) extra.Close();
+            }
         });
 
         // 11. PDF — 다크에서 내보내도 흰 종이 · 문서 전체. 끝나면 다크로 돌아온다. 마지막 화면.

@@ -30,6 +30,19 @@ export type HostMessage =
    * 누르면 받을지 묻는다).
    */
   | { type: "translationReady"; directions: { source: string; target: string }[] }
+  /**
+   * 나란히 보기 — 이 창이 맡은 자리. 껍데기가 짝을 맺을 때 · 끊을 때 두 창에 모두 보낸다(`none`이면 끊겼다). 원문 창을
+   * 먼저 닫으면 번역본 창은 `none`을 받고 자기 문서로 남는다.
+   */
+  | { type: "sideBySideRole"; role: "none" | "source" | "translation" }
+  /** 짝지은 창이 굴렸다 — 그 창의 블록 자리와 블록 종류 배열(`core/blockalign.ts`). 받은 창이 자기 문서로 옮긴다. */
+  | { type: "sideBySideScroll"; position: number; keys: string[] }
+  /** 번역본 창에 — 원문이 번역한 뒤에 바뀌었는가(띠). */
+  | { type: "sideBySideBand"; shown: boolean }
+  /** 원문 창에 — 번역본 창의 띠에서 `다시 번역`을 눌렀다(번역본을 고쳤는지는 그 창의 껍데기가 이미 물었다). */
+  | { type: "sideBySideRetranslate" }
+  /** 번역본 창에 — 다시 번역한 글. 한 번의 바꾸기로 넣는다(실행 취소 한 번으로 돌아간다). */
+  | { type: "sideBySideReplace"; text: string }
   | Reply
   /** 확인 실행만(`?smoke=1`). */
   | { type: "smoke"; action: "type"; at: number; text: string }
@@ -42,6 +55,10 @@ export type HostMessage =
   | { type: "smoke"; action: "pickerClose" }
   /** 끝까지 굴린다(화면을 찍으려고 — 캐럿만 옮기면 굴리지 않는다). */
   | { type: "smoke"; action: "scrollEnd" }
+  /** 그만큼 굴린다(CSS px) — 나란히 보기에서 상대 창이 따라오는지 본다. */
+  | { type: "smoke"; action: "scrollTo"; top: number }
+  /** 나란히 보기의 '원문이 바뀌었습니다' 띠에서 `다시 번역`을 사람이 누른 것처럼(click). */
+  | { type: "smoke"; action: "sideBySideRetranslate" }
   /** 글을 고른다(서식 막대가 뜨게). */
   | { type: "smoke"; action: "select"; from: number; to: number }
   /** 서식 막대의 단추를 사람이 누른 것처럼. */
@@ -148,8 +165,23 @@ export type EditorMessage =
   /** 저장하지 않은 문서 · 다른 이름으로 — 호스트가 저장 창을 띄운다. */
   | { type: "saveAs"; bytes: string; suggestedName: string }
   | { type: "command"; name: "new" | "open" | "close" | "exportPdf" | "checkForUpdates" }
-  /** 번역본을 새 창으로 — 껍데기가 창을 띄우고 `compose`로 이 글을 넣는다. 이름은 '다른 이름으로 저장'의 제안값이다. */
-  | { type: "composeNew"; text: string; suggestedName: string | null }
+  /**
+   * 번역본을 **원문 창 바로 옆의 새 창**으로 — 껍데기가 두 창을 모니터의 왼쪽 · 오른쪽 절반에 놓고 짝을 맺은 뒤
+   * `compose`로 이 글을 넣는다. 이름은 '다른 이름으로 저장'의 제안값이다(`foo.en.md`).
+   */
+  | { type: "sideBySideOpen"; text: string; suggestedName: string | null; direction: { source: string; target: string } }
+  /** 나란히 보기를 끝낸다 — 번역본 창을 닫고(고쳤으면 그 창이 묻는다) 원문 창을 원래 자리로. */
+  | { type: "sideBySideClose" }
+  /** 열려 있는 번역본 창을 앞으로 — `번역`을 고른 글 없이 다시 불렀을 때. */
+  | { type: "sideBySideBring" }
+  /** 내가 굴렸다 — 짝지은 창에 넘겨 달라. */
+  | { type: "sideBySideScroll"; position: number; keys: string[] }
+  /** 원문이 번역한 뒤에 바뀌었는가 — 번역본 창의 띠로 넘겨 달라. */
+  | { type: "sideBySideSourceChanged"; changed: boolean }
+  /** 번역본 창의 띠에서 `다시 번역`을 눌렀다. `edited`면 껍데기가 덮기 전에 묻는다. */
+  | { type: "sideBySideRetranslate"; edited: boolean }
+  /** 다시 번역한 글 — 번역본 창으로 넘겨 달라. */
+  | { type: "sideBySideReplace"; text: string }
   /** 한 문장 + 다음에 할 일 — 껍데기가 알림창으로. 번역이 쓴다(토스트로는 두 문장이 길다). */
   | { type: "notice"; message: string; recovery: string | null }
   /** 메뉴를 연다 — F10(`menu` 없음), 메뉴 막대가 보일 때 왼쪽 Alt(`file`) · Alt+글자(`core/menukeys.ts`). */
@@ -211,6 +243,11 @@ export type EditorMessage =
       toast: { text: string; shown: boolean };
       /** 번역 — 진행 창이 떠 있는가 · 그 글 · 어디까지 왔는가, 그리고 모델이 받아져 있는 방향들. */
       translation: { shown: boolean; text: string; fraction: number; ready: string[] };
+      /**
+       * 나란히 보기 — 이 창의 자리, 보이는 맨 위가 몇 번째 블록인가(블록 좌표), 블록이 몇 개인가, 띠가 떠 있는가.
+       * 두 창을 굴려 맞추는 것이 실제로 되는지는 이 `position`을 두 창에서 읽어 견준다.
+       */
+      sideBySide: { role: string; position: number; blocks: number; band: boolean };
     }
   | { type: "settings"; settings: unknown }
   | { type: "openPath"; path: string }

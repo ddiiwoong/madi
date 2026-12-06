@@ -23,6 +23,12 @@
     <button id="band-reload" type="button">다시 읽기</button>
     <button id="band-keep" type="button">내 것 지키기</button>
   </div>
+  <!-- 나란히 보기의 번역본 창 — 원문이 번역한 뒤에 바뀌었다. 자동으로 다시 번역하지 않는다(긴 문서는 수십 초이고, 고친
+       번역본을 덮는다) — 누를 때 하고, 고친 것이 있으면 덮기 전에 묻는다. -->
+  <div id="source-changed" class="band" role="alert" hidden>
+    <span class="band-text">원문이 번역한 뒤에 바뀌었습니다.</span>
+    <button type="button">다시 번역</button>
+  </div>
   <div id="body">
     <nav id="outline" aria-label="목차" hidden>
       <h2>목차</h2>

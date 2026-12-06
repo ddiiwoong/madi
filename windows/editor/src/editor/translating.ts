@@ -1,7 +1,8 @@
-// 사람이 보는 번역 — `번역`(Ctrl+Shift+T)과 `번역 언어 선택…`(Ctrl+Alt+Shift+T). 흐름은 macOS판 `docs/features.md`의
-// '## Apple 번역 ⌘⇧T' 절과 같다:
+// 사람이 보는 번역 — `번역`(Ctrl+Shift+T), `번역 언어 선택…`(Ctrl+Alt+Shift+T), `원문·번역 나란히 보기`(Ctrl+Alt+T).
+// 흐름은 macOS판 `docs/features.md`의 '## Apple 번역 ⌘⇧T' 절과 같다:
 //
-// 1. 고른 글이 있으면 **그 자리를 바꾼다**(실행 취소 한 번으로 돌아간다). 없으면 번역본을 **새 문서**로 연다.
+// 1. 고른 글이 있으면 **그 자리를 바꾼다**(실행 취소 한 번으로 돌아간다). 없으면 번역본을 **원문 창 바로 옆의 새 창 ·
+//    새 파일**로 연다 — macOS판은 한 창을 좌우로 나누지만 Windows판은 창 하나가 문서 하나다.
 // 2. 방향은 글에 쓰인 문자로 짐작하고, `번역 언어 선택…`에서 고칠 수 있다.
 // 3. 번역 전에 먼저 재서(번역할 글이 없음 · 모델이 아직 없음) 알맞게 알린다 — 진행 창을 띄웠다 곧 지우지 않는다.
 // 4. 진행 창과 취소. 번역 중에는 편집을 막는다 — 제자리 번역은 시작할 때 잡은 범위에 쓴다.
@@ -23,8 +24,27 @@ export interface TranslationHost {
   readyDirections: () => readonly TranslationDirection[];
   /** 모델을 받을지 묻고 받는다. 껍데기가 크기를 말하고, 진행 창과 취소도 껍데기의 것이다. */
   requestModels: (direction: TranslationDirection) => Promise<{ ok: boolean; message: string | null }>;
-  /** 번역본을 새 문서로 — 껍데기가 새 창을 띄운다. */
-  openAsNewDocument: (text: string, suggestedName: string | null) => void;
+  /**
+   * 번역본을 **원문 창 바로 옆의 새 창 · 새 파일로** — 껍데기가 두 창을 모니터의 왼쪽 · 오른쪽 절반에 놓고 짝을 맺는다
+   * (`MainWindow.SideBySide.cs`). `sourceBody`는 이 번역이 받은 원문이다 — 원문이 그 뒤에 바뀌면 번역본 창에 띠가 뜬다.
+   */
+  openSideBySide: (text: string, suggestedName: string | null, direction: TranslationDirection,
+    sourceBody: string) => void;
+  /** 이 창에 나란히 보기가 이미 열려 있는가(껍데기가 알려 준 역할). */
+  sideBySideIsOpen: () => boolean;
+  /** 열려 있는 번역본 창을 앞으로 — `번역`을 다시 불렀을 때(다시 번역하지 않는다). */
+  bringTranslationForward: () => void;
+  /** 나란히 보기를 끝낸다 — 껍데기가 번역본 창을 닫고 원문 창을 원래 자리로 돌린다. */
+  closeSideBySide: () => void;
+  /** 다시 번역한 글을 번역본 창에 — 한 번의 바꾸기로 넣는다(실행 취소 한 번으로 돌아간다). */
+  replaceTranslation: (text: string, direction: TranslationDirection, sourceBody: string) => void;
+  /** 원문이 번역한 뒤에 바뀌었는가 — 번역본 창의 띠를 켜고 끈다. */
+  reportSourceChanged: (changed: boolean) => void;
+  /**
+   * 저장할 때 제안하는 이름 — 저장한 적 있으면 그 파일 이름, 없으면 첫 제목에서 지은 `….md`다('다른 이름으로 저장'이 쓰는
+   * 그 값 그대로). 저장한 적 없는 원문의 번역본 이름을 여기서 짓는다 — 확장자가 있어야 `…​.en.md`가 된다.
+   */
+  documentName: () => string;
   /** 한 문장 + 다음에 할 일. 껍데기가 알림창으로 띄운다. */
   alert: (message: string, recovery: string | null) => void;
   /** 잠깐 뜨는 알림. */
@@ -100,6 +120,51 @@ export class TranslationFlow {
     this.engine.dispose();
   }
 
+  /**
+   * 이 창이 번역본 창의 원문일 때, 마지막 번역이 받은 원문과 그 방향. 원문이 이것과 다르면 번역본이 낡은 것이다
+   * (macOS판 `SideBySideTranslation.translatedFromBody`와 같은 자리).
+   */
+  private sideBySide: { direction: TranslationDirection; sourceBody: string } | null = null;
+
+  /**
+   * `원문·번역 나란히 보기`(Ctrl+Alt+T) — 켜고 끄는 하나의 명령이다.
+   *
+   * 이미 열려 있으면 끝낸다(껍데기가 번역본 창을 닫고 원문 창을 원래 자리로 돌린다). 열려 있지 않으면 **문서 전체**를 옮겨
+   * 옆 창으로 연다 — 고른 글이 있어도 문서 전체다(나란히 보기는 문서 둘을 나란히 두는 것이다).
+   */
+  toggleSideBySide(): void {
+    if (this.host.sideBySideIsOpen()) {
+      this.host.closeSideBySide();
+      return;
+    }
+    void this.run(undefined, { whole: true });
+  }
+
+  /** 원문이 바뀌었다 — 번역본 창의 띠를 맞춘다(되돌려 같아지면 띠도 사라진다). */
+  sourceTextDidChange(): void {
+    if (this.sideBySide === null) return;
+    this.host.reportSourceChanged(this.view.state.doc.toString() !== this.sideBySide.sourceBody);
+  }
+
+  /** 나란히 보기가 끝났다 — 껍데기가 알려 준다. 기억한 원문을 버린다. */
+  sideBySideEnded(): void {
+    this.sideBySide = null;
+  }
+
+  /**
+   * 번역본 창의 띠에서 `다시 번역` — 이 창(원문)이 옮긴다. 바뀐 문단만 번역기에 간다(`core/translation/cache.ts`).
+   *
+   * 번역본을 사람이 고쳤는지는 **번역본 창의 껍데기가** 묻는다(그 창의 문서이고, 묻는 창도 그 창이어야 한다). 여기 오면
+   * 이미 물어 본 뒤다.
+   */
+  async retranslate(): Promise<void> {
+    if (this.sideBySide === null) {
+      this.host.say("나란히 보기가 열려 있지 않습니다", true);
+      return;
+    }
+    await this.run(this.sideBySide.direction, { whole: true, retranslate: true });
+  }
+
   /** `번역 언어 선택…` — 두 방향 가운데 고르고 바로 번역한다. */
   chooseAndRun(): void {
     if (this.guardBusy()) return;
@@ -110,10 +175,26 @@ export class TranslationFlow {
     this.host.pickDirection(choices, (direction) => void this.run(direction));
   }
 
-  /** `번역` — 글에서 짐작한 방향으로 바로. */
-  async run(requested?: TranslationDirection): Promise<void> {
+  /**
+   * `번역` — 글에서 짐작한 방향으로 바로.
+   *
+   * `whole`이면 고른 글을 보지 않고 문서 전체다(나란히 보기 · 다시 번역). `retranslate`면 이미 열린 번역본 창의 글을
+   * 바꾼다(새 창을 또 띄우지 않는다).
+   */
+  async run(requested?: TranslationDirection,
+    options: { whole?: boolean; retranslate?: boolean } = {}): Promise<void> {
     if (this.guardBusy()) return;
-    const scope = this.scope();
+    // 문서 전체를 다시 옮기라는 것이 아니면, 이미 열린 번역본 창을 앞으로 — 같은 문서를 두 번 옮기지 않는다.
+    if (options.retranslate !== true && this.host.sideBySideIsOpen()) {
+      const range = this.view.state.selection.main;
+      if (range.empty) {
+        this.host.bringTranslationForward();
+        return;
+      }
+    }
+    const scope = options.whole === true
+      ? { from: 0, to: this.view.state.doc.length, whole: true, text: this.view.state.sliceDoc() }
+      : this.scope();
     const measured = preflight(scope.text, {
       ...(requested ? { direction: requested } : {}),
       available: (direction) => availabilityOf(direction, this.host.readyDirections()),
@@ -126,7 +207,7 @@ export class TranslationFlow {
         if (asked.message !== null) this.host.alert(asked.message, null);
         return;
       }
-      await this.run(measured.direction);
+      await this.run(measured.direction, options);
       return;
     }
     if (measured.state !== "ready") {
@@ -148,7 +229,8 @@ export class TranslationFlow {
         signal: controller.signal,
       });
       this.finish();
-      this.apply(scope, result.text, measured.direction, Math.round(performance.now() - started));
+      this.apply(scope, result.text, measured.direction, Math.round(performance.now() - started),
+        options.retranslate === true);
     } catch (error) {
       this.finish();
       if (controller.signal.aborted) {
@@ -186,13 +268,18 @@ export class TranslationFlow {
     return { from: 0, to: this.view.state.doc.length, whole: true, text: this.view.state.sliceDoc() };
   }
 
-  private apply(scope: { from: number; to: number; whole: boolean }, text: string,
-    direction: TranslationDirection, elapsedMs: number): void {
+  private apply(scope: { from: number; to: number; whole: boolean; text: string }, text: string,
+    direction: TranslationDirection, elapsedMs: number, retranslate: boolean): void {
     const seconds = (elapsedMs / 1000).toFixed(1);
     if (scope.whole) {
-      // 문서 전체는 **새 문서**로 — 원본을 덮지 않는다. 이름은 `foo.md` → `foo.en.md`.
-      this.host.openAsNewDocument(text, translatedFileName(this.host.documentPath(), direction));
-      this.host.say(`번역했습니다 — ${directionLabel(direction)} · ${seconds}초. 새 창에 열었습니다`);
+      // 문서 전체는 **원문 창 옆의 새 창 · 새 파일**로 — 원본을 덮지 않는다. 이름은 `foo.md` → `foo.en.md`이고, 저장한
+      // 적 없는 원문이면 제목 막대의 이름에서 짓는다(`제목 없음` → `제목 없음.en.md`).
+      this.sideBySide = { direction, sourceBody: scope.text };
+      const name = translatedFileName(this.host.documentPath() ?? this.host.documentName(), direction);
+      if (retranslate) this.host.replaceTranslation(text, direction, scope.text);
+      else this.host.openSideBySide(text, name, direction, scope.text);
+      this.host.reportSourceChanged(false);
+      this.host.say(`번역했습니다 — ${directionLabel(direction)} · ${seconds}초. 원문 옆에 열었습니다`);
       return;
     }
     // 고른 글은 그 자리에 — 실행 취소 한 번으로 돌아간다(바꾸기 하나로 넣는다).

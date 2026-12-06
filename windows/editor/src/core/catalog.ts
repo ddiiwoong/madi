@@ -93,9 +93,10 @@ export function catalog(context: CatalogContext): CatalogEntry[] {
     { id: "toggleRemoteImages", title: "원격 그림 받기", menu: "보기", checked: settings.loadsRemoteImages },
     { id: "toggleFrontMatter", title: "문서 메타데이터 접어 두기", menu: "보기", checked: settings.collapsesFrontMatter },
     { id: "toggleMenuBar", title: "메뉴 막대 보이기", menu: "보기", checked: settings.showsMenuBar },
-    // 번역(기기 안, Bergamot) — macOS판 도구 메뉴의 `Apple 번역 ⌘⇧T`와 `번역 언어 선택… ⌥⌘⇧T` 자리. 나란히 보기는 아직 없다
-    // (`windows/README.md`의 'macOS판과 다른 것').
+    // 번역(기기 안, Bergamot) — macOS판 도구 메뉴의 `Apple 번역 ⌘⇧T` · `번역 언어 선택… ⌥⌘⇧T` · `원문·번역 나란히 보기 ⌃⌘T`
+    // 자리. 나란히 보기는 Windows판에서 원문 창 **옆의 새 창**이다(창 하나가 문서 하나다).
     { id: "translate", title: "번역", menu: "도구", shortcut: "Ctrl+Shift+T" },
+    { id: "translateSideBySide", title: "원문·번역 나란히 보기", menu: "도구", shortcut: "Ctrl+Alt+T" },
     { id: "translateLanguage", title: "번역 언어 선택…", menu: "도구", shortcut: "Ctrl+Alt+Shift+T" },
     ...(context.packaged ? [] : [
       { id: "checkForUpdates", title: "업데이트 확인…", menu: "도움말" },

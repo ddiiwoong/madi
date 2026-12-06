@@ -38,6 +38,8 @@ import { richCopy } from "./editor/copy.ts";
 import { cssVariables } from "./core/settings.ts";
 import { TranslationFlow } from "./editor/translating.ts";
 import type { TranslationDirection } from "./core/translation/direction.ts";
+import { SideBySideLink, SourceChangedBand } from "./editor/sidebyside.ts";
+import type { BlockKey } from "./core/blockalign.ts";
 
 declare global {
   interface Window {
@@ -150,9 +152,10 @@ const commands: Record<string, (arg?: string) => void> = {
   print: () => void printDocument(),
   docInfo: () => status.say(documentInfo()),
   menu: () => post({ type: "command", name: "menu" }),
-  // 번역(기기 안) — 고른 글은 그 자리에, 문서 전체는 새 창으로. 규칙은 `core/translation/`에 있다.
+  // 번역(기기 안) — 고른 글은 그 자리에, 문서 전체는 원문 창 옆의 새 창으로. 규칙은 `core/translation/`에 있다.
   translate: () => void translation.run(),
   translateLanguage: () => translation.chooseAndRun(),
+  translateSideBySide: () => translation.toggleSideBySide(),
   // `madi://` 링크(껍데기가 읽어 보낸다) — 줄로 가기 · 찾기 · 끝에 더하기 · 끝으로.
   goToLine: (arg) => goToLine(Number(arg)),
   search: (arg) => startSearch(arg ?? ""),
@@ -195,6 +198,7 @@ const shortcuts = Prec.highest(keymap.of([
   { key: "Mod-Shift-p", run: () => (commands.commandPalette!(), true) },
   // macOS판의 ⌘⇧T · ⌥⌘⇧T 자리. 둘 다 비어 있는 것을 확인했다(`core/catalog.ts`와 `MainWindow.cs`).
   { key: "Mod-Shift-t", run: () => (commands.translate!(), true) },
+  { key: "Mod-Alt-t", run: () => (commands.translateSideBySide!(), true) },
   { key: "Mod-Alt-Shift-t", run: () => (commands.translateLanguage!(), true) },
   { key: "Mod-=", run: () => (commands.textBigger!(), true) },
   { key: "Mod-+", run: () => (commands.textBigger!(), true) },
@@ -253,6 +257,8 @@ function baseExtensions() {
       }
       // 상자가 옮겨졌을 수 있다(고침 · 펜스가 드러남 · 줄이 다시 감김) — 마우스 자리로 다시 놓는다.
       if (update.docChanged || update.geometryChanged || update.viewportChanged) codeCopy.schedule();
+      // 나란히 보기 — 원문이 바뀌면 번역본 창의 띠를 맞춘다(되돌려 같아지면 띠도 사라진다).
+      if (update.docChanged) translation.sourceTextDidChange();
     }),
     EditorView.domEventHandlers({
       // Ctrl+클릭 — 링크를 기본 브라우저로(호스트가 http · https · mailto만 연다). 그냥 클릭은 캐럿을 놓는다(그 줄이 원문이 된다).
@@ -290,8 +296,23 @@ formatBar.attach(view);
 codeCopy.attach(view);
 
 /**
- * 번역 — 규칙(`core/translation/`)과 엔진(`editor/translate.ts`)을 화면에 잇는다. 모델을 받는 일과 알림창 · 새 창은 껍데기의
- * 것이다(번역 자체는 이 PC 안에서 돌고, 네트워크로 나가는 길은 모델 받기뿐이다).
+ * 원문·번역 나란히 보기 — 짝지은 창과 스크롤을 블록 단위로 맞춘다. 창을 놓고 짝을 맺는 일은 껍데기가 하고
+ * (`MainWindow.SideBySide.cs`), 이쪽은 블록 좌표만 주고받는다.
+ */
+const sideBySide = new SideBySideLink(view, {
+  sendScroll: (position, keys) => post({ type: "sideBySideScroll", position, keys: [...keys] }),
+});
+
+/** 이 창이 번역본 창일 때, 마지막으로 넣은 번역문. 지금 글이 이것과 다르면 사람이 고친 것이다(다시 번역 전에 묻는다). */
+let translatedBody: string | null = null;
+
+const sourceChangedBand = new SourceChangedBand(() => {
+  post({ type: "sideBySideRetranslate", edited: translatedBody !== null && view.state.doc.toString() !== translatedBody });
+});
+
+/**
+ * 번역 — 규칙(`core/translation/`)과 엔진(`editor/translate.ts`)을 화면에 잇는다. 모델을 받는 일과 알림창 · 창 놓기는
+ * 껍데기의 것이다(번역 자체는 이 PC 안에서 돌고, 네트워크로 나가는 길은 모델 받기뿐이다).
  */
 const translation = new TranslationFlow(view, {
   readyDirections: () => translationReady,
@@ -306,7 +327,14 @@ const translation = new TranslationFlow(view, {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
     }
   },
-  openAsNewDocument: (text, name) => post({ type: "composeNew", text, suggestedName: name }),
+  openSideBySide: (text, name, direction) =>
+    post({ type: "sideBySideOpen", text, suggestedName: name, direction }),
+  sideBySideIsOpen: () => sideBySide.active,
+  bringTranslationForward: () => post({ type: "sideBySideBring" }),
+  closeSideBySide: () => post({ type: "sideBySideClose" }),
+  replaceTranslation: (text) => post({ type: "sideBySideReplace", text }),
+  reportSourceChanged: (changed) => post({ type: "sideBySideSourceChanged", changed }),
+  documentName: () => suggestedName(),
   alert: (message, recovery) => {
     if (hasHost) post({ type: "notice", message, recovery });
     else status.say([message, recovery].filter(Boolean).join(" "), true);
@@ -334,6 +362,7 @@ blockServices.loadImage = async (path) => {
 view.scrollDOM.addEventListener("scroll", () => {
   lastAtEnd = isAtEnd();
   if (lastAtEnd) pill.hide();
+  sideBySide.didScroll();
 });
 // 창 크기가 바뀌어도 따라 보기는 끝에 남는다(줄이 다시 감겨 글의 길이가 바뀐다 — macOS판에서 겪었다).
 new ResizeObserver(() => {
@@ -967,9 +996,33 @@ onHostMessage((message) => {
       break;
     case "compose":
       compose(message.text, message.name);
+      // 번역본 창이면 넣은 글을 기억한다 — 다시 번역 전에 '사람이 고쳤는가'를 이것으로 가린다.
+      if (sideBySide.role === "translation") translatedBody = view.state.doc.toString();
       break;
     case "translationReady":
       translationReady = message.directions.map((direction) => ({ source: direction.source, target: direction.target }));
+      break;
+    case "sideBySideRole":
+      sideBySide.setRole(message.role);
+      if (message.role === "none") {
+        translation.sideBySideEnded();
+        sourceChangedBand.shown = false;
+      }
+      break;
+    case "sideBySideScroll":
+      sideBySide.follow(message.position, message.keys as BlockKey[]);
+      break;
+    case "sideBySideBand":
+      sourceChangedBand.shown = message.shown;
+      break;
+    case "sideBySideRetranslate":
+      void translation.retranslate();
+      break;
+    case "sideBySideReplace":
+      // 한 번의 바꾸기로 — 실행 취소 한 번이면 고치기 전의 번역본으로 돌아간다.
+      compose(message.text);
+      translatedBody = view.state.doc.toString();
+      sourceChangedBand.shown = false;
       break;
     case "smoke":
       if (smoke) void runSmoke(message);
@@ -1103,6 +1156,12 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
     case "scrollEnd":
       scrollToEnd();
       break;
+    case "scrollTo":
+      view.scrollDOM.scrollTop = message.top;
+      break;
+    case "sideBySideRetranslate":
+      document.querySelector<HTMLButtonElement>("#source-changed button")?.click();
+      break;
     case "digest": {
       const back = documentBytes(view.state.sliceDoc(), info.stream);
       const plugin = view.plugin(livePreview);
@@ -1133,6 +1192,7 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         formatBar: formatBar.report,
         codeCopy: codeCopy.report,
         toast: status.report,
+        sideBySide: { ...sideBySide.report, band: sourceChangedBand.shown },
         translation: {
           ...translation.report,
           ready: translationReady.map((direction) => `${direction.source}-${direction.target}`),
