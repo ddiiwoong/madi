@@ -1839,7 +1839,7 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 $"- 항목 {number}-나",
                 "",
                 "",
-            ]))));
+            ])));
             var path = Path.Combine(directory, "sidebyside.md");
             await File.WriteAllBytesAsync(path, Utf8(source));
             await window.LoadFileAsync(path);

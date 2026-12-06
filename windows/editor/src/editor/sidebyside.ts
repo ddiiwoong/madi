@@ -22,6 +22,25 @@ export type SideBySideRole = "none" | "source" | "translation";
 /** 메아리로 볼 거리(CSS px). 굴림 칸이 자리를 픽셀 경계에 맞추므로 정확히 같지 않을 수 있다. */
 export const echoTolerance = 0.5;
 
+/**
+ * 이 굴림 사건이 **이쪽이 옮긴 것의 메아리**인가 — `placed`는 이쪽이 상대의 자리로 옮겨 놓은 굴림 자리이고(아직 옮긴
+ * 적이 없으면 null), `top`은 지금 자리다. 메아리면 상대에게 되돌려 보내지 않는다.
+ *
+ * 플래그로 막지 않는 까닭: 사건이 `scrollTop`을 쓰는 중에 바로 올 수도, 다음 틀에 올 수도 있다 — 언제 오는지에 기대면
+ * 깨진다(macOS판에서 그렇게 깨졌다). 자리로 가리면 사건이 언제 오든 판정이 같다.
+ */
+export function isEcho(placed: number | null, top: number): boolean {
+  return placed !== null && Math.abs(top - placed) <= echoTolerance;
+}
+
+/**
+ * 번역본 창의 띠를 띄울까 — 지금 원문이 **마지막 번역이 받은 원문**과 다른가. 되돌려 같아지면 띠도 사라진다.
+ * (macOS판 `SideBySideTranslation.sourceTextDidChange`와 같은 판정이다.)
+ */
+export function sourceChangedSince(body: string, translatedFrom: string): boolean {
+  return body !== translatedFrom;
+}
+
 export interface SideBySideHost {
   /** 상대 창에 내 자리를 보낸다 — 껍데기가 짝지은 창에 넘긴다. */
   sendScroll: (position: number, keys: readonly BlockKey[]) => void;
@@ -77,8 +96,7 @@ export class SideBySideLink {
   /** 굴림 사건 — 메아리면 아무것도 하지 않고, 사람이 굴린 것이면 상대에게 자리를 보낸다. */
   didScroll(): void {
     if (!this.active) return;
-    const top = this.view.scrollDOM.scrollTop;
-    if (this.placed !== null && Math.abs(top - this.placed) <= echoTolerance) return;
+    if (isEcho(this.placed, this.view.scrollDOM.scrollTop)) return;
     this.placed = null;
     this.host.sendScroll(this.position(), this.keys());
   }

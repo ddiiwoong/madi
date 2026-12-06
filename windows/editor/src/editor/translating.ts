@@ -18,6 +18,7 @@ import {
   preflight, progressFraction, translateWithPlan, TranslationFailure, type TranslationProgress,
 } from "../core/translation/engine.ts";
 import { availabilityOf, modelDirections } from "../core/translation/models.ts";
+import { sourceChangedSince } from "./sidebyside.ts";
 
 export interface TranslationHost {
   /** 모델이 받아져 있는 방향들 — 껍데기가 켤 때와 받은 뒤에 알려 준다. */
@@ -143,7 +144,7 @@ export class TranslationFlow {
   /** 원문이 바뀌었다 — 번역본 창의 띠를 맞춘다(되돌려 같아지면 띠도 사라진다). */
   sourceTextDidChange(): void {
     if (this.sideBySide === null) return;
-    this.host.reportSourceChanged(this.view.state.doc.toString() !== this.sideBySide.sourceBody);
+    this.host.reportSourceChanged(sourceChangedSince(this.view.state.doc.toString(), this.sideBySide.sourceBody));
   }
 
   /** 나란히 보기가 끝났다 — 껍데기가 알려 준다. 기억한 원문을 버린다. */

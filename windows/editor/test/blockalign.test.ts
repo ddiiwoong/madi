@@ -8,6 +8,7 @@ import {
   type BlockAlignment, type BlockExtent, type BlockKey,
 } from "../src/core/blockalign.ts";
 import { koreanToEnglish, translatedFileName } from "../src/core/translation/direction.ts";
+import { isEcho, sourceChangedSince } from "../src/editor/sidebyside.ts";
 
 function pairs(alignment: BlockAlignment): number[][] {
   return alignment.pairs.map((pair) => [pair.source, pair.target]);
@@ -233,4 +234,27 @@ test("번역본 이름은 원문 이름에 대상 언어를 끼운다", () => {
   assert.equal(translatedFileName("나란히 보기.md", koreanToEnglish), "나란히 보기.en.md");
   // 확장자가 없으면 붙이지 않는다 — 원본에 없던 것을 더하지 않는다(그래서 위 길로 넘긴다).
   assert.equal(translatedFileName("제목 없음", koreanToEnglish), "제목 없음.en");
+});
+
+// MARK: 되먹임 막기와 띠 — 두 창을 잇는 판정(`editor/sidebyside.ts`의 순수한 몫)
+
+test("이쪽이 옮긴 자리에 그대로면 메아리다 — 상대에게 되돌려 보내지 않는다", () => {
+  assert.equal(isEcho(1200, 1200), true, "똑같은 자리");
+  assert.equal(isEcho(1200, 1200.4), true, "화소 경계에 맞춰 조금 어긋난 것");
+  assert.equal(isEcho(1200, 1200.5), true, "자 안쪽 끝");
+});
+
+test("옮긴 적이 없거나 다른 자리면 사람이 굴린 것이다", () => {
+  assert.equal(isEcho(null, 1200), false, "옮긴 적 없음 — 늘 사람이 굴린 것이다");
+  assert.equal(isEcho(1200, 1210), false, "열 픽셀 아래");
+  assert.equal(isEcho(1200, 0), false, "맨 위로");
+  assert.equal(isEcho(0, 40), false, "맨 위에 놓았는데 아래로");
+});
+
+test("원문이 번역한 뒤에 바뀌면 띠를 띄우고, 되돌려 같아지면 거둔다", () => {
+  const translated = "# 제목\n\n문단.\n";
+  assert.equal(sourceChangedSince(translated, translated), false, "번역한 그대로");
+  assert.equal(sourceChangedSince(`${translated}덧붙인 글.\n`, translated), true, "덧붙였다");
+  assert.equal(sourceChangedSince("# 제목\n\n문단\n", translated), true, "한 글자 지웠다");
+  assert.equal(sourceChangedSince(translated, "# Title\n\nA paragraph.\n"), true, "아예 다른 글");
 });
