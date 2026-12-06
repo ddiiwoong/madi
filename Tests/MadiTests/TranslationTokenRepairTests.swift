@@ -1,5 +1,4 @@
 import XCTest
-@testable import Madi
 
 /// 번역기가 자리표를 잃었을 때 — 링크·각주·강조가 깨지지 않게 다시 번역한다.
 ///
