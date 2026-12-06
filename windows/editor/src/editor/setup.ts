@@ -26,6 +26,21 @@ const language = new Compartment();
 const preview = new Compartment();
 const readOnly = new Compartment();
 const classes = new Compartment();
+/**
+ * 오래 걸리는 일이 도는 동안 편집을 막는다 — 지금은 번역뿐이다(`editor/translating.ts`).
+ *
+ * 왜 따로 두는가: 보기 꼴의 읽기 전용(`따라 보기`)과 겹치면 번역이 끝날 때 그 꼴을 되돌려 버린다. macOS판도 번역 중에는
+ * 편집을 막는다 — 제자리 번역은 **시작할 때 잡은 범위**에 쓰므로, 그동안 글이 바뀌면 다른 자리에 쓴다.
+ */
+const busy = new Compartment();
+
+export function reconfigureBusy(busy2: boolean): StateEffect<unknown> {
+  return busy.reconfigure(busyExtension(busy2));
+}
+
+function busyExtension(value: boolean): Extension {
+  return value ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : [];
+}
 /** 설정에서 오는 것 — 다크(CodeMirror의 기본 색 · Mermaid 테마), 원격 그림, 앞머리 접기. */
 const environment = new Compartment();
 
@@ -70,6 +85,7 @@ export function modeExtensions(mode: Mode, env: BlockEnv): Extension[] {
     preview.of(p.preview),
     readOnly.of(p.readOnly),
     classes.of(p.classes),
+    busy.of(busyExtension(false)),
   ];
 }
 

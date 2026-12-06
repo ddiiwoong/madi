@@ -86,6 +86,22 @@ button { font-family: var(--md-font-body); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.error { background: var(--md-caution); color: #fff; white-space: normal; cursor: pointer; }
 
+/* 번역 중에 뜨는 작은 창(`src/editor/translating.ts`) — 아래 가운데, 알림과 같은 자리. 번역 중에는 편집이 막혀 있다. */
+#translating {
+  position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 7;
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px;
+  background: var(--md-background); color: var(--md-text);
+  border: 1px solid color-mix(in srgb, var(--md-text) 12%, var(--md-background));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 20%), 0 1px 3px rgb(0 0 0 / 8%);
+}
+#translating .translating-text { white-space: nowrap; }
+#translating progress { width: 180px; height: 6px; }
+#translating button {
+  border: 1px solid color-mix(in srgb, var(--md-text) 16%, var(--md-background)); border-radius: 8px;
+  padding: 3px 10px; background: none; color: inherit; cursor: pointer; font: inherit;
+}
+#translating button:hover { background: color-mix(in srgb, var(--md-text) 8%, var(--md-background)); }
+
 /* 서식 막대(`src/editor/formatbar.ts`) — 고른 글 위에 뜨는 둥근 막대. */
 #formatbar {
   position: absolute; z-index: 8; display: flex; align-items: center; gap: 1px; padding: 4px;
@@ -232,7 +248,7 @@ body.md-ctrl .cm-md-link, body.md-ctrl a[data-url], body.md-ctrl .cm-md-footnote
   :root { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   html, body { height: auto !important; overflow: visible !important; background: #fff; }
   #app, #body { display: block !important; height: auto !important; }
-  #band, #outline, #picker, .pill, #toast, #formatbar, #formatbar-headings, #codecopy { display: none !important; }
+  #band, #outline, #picker, .pill, #toast, #formatbar, #formatbar-headings, #codecopy, #translating { display: none !important; }
   #editor .cm-editor { height: auto !important; }
   #editor .cm-scroller { overflow: visible !important; height: auto !important; }
   #editor .cm-content { padding: 0 !important; }

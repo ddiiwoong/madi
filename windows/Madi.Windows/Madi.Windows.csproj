@@ -27,6 +27,14 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
+  <!--
+    번역 모델 목록 — 껍데기와 편집기가 **같은 파일**을 읽는다(편집기는 esbuild가 묶어 넣는다). 손으로 옮겨 적은 사본을 두지
+    않는다: 크기나 해시가 한쪽만 바뀌면 받은 모델로 번역이 안 되는데 그것이 어디서 갈렸는지 보이지 않는다.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\translation-models.json" LogicalName="Madi.translation-models.json" />
+  </ItemGroup>
+
   <!-- 편집기 묶음(`npm run build`의 dist/)을 exe 옆의 editor/로. 먼저 빌드하지 않으면 빈 창이 뜬다. -->
   <ItemGroup>
     <Content Include="..\editor\dist\**\*"
