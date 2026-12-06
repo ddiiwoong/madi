@@ -124,4 +124,68 @@ public sealed class SideBySideTests
         Assert.False(SideBySideLayout.Overlaps(new Rect(0, 0, 100, 100), new Rect(100, 0, 100, 100)));
         Assert.False(SideBySideLayout.Overlaps(new Rect(0, 0, 100, 100), new Rect(200, 0, 100, 100)));
     }
+
+    [Fact]
+    public void 겹친_넓이를_잰다()
+    {
+        Assert.Equal(2500, SideBySideLayout.OverlapArea(new Rect(0, 0, 100, 100), new Rect(50, 50, 100, 100)));
+        Assert.Equal(0, SideBySideLayout.OverlapArea(new Rect(0, 0, 100, 100), new Rect(100, 0, 100, 100)));
+        Assert.Equal(0, SideBySideLayout.OverlapArea(new Rect(0, 0, 100, 100), new Rect(500, 500, 100, 100)));
+        // 한 창이 다른 창을 온통 덮은 자리 — 0.1.8의 '새 창이 안 보인다'가 이 꼴이었다(최대화한 원문 창 뒤).
+        Assert.Equal(10000, SideBySideLayout.OverlapArea(new Rect(0, 0, 1024, 728), new Rect(28, 28, 100, 100)));
+    }
+
+    // MARK: 작업 영역을 믿을 수 있는가 · 화면 안인가
+
+    /// <summary>
+    /// 작업 영역을 Win32가 답하지 못하면 0×0이 온다. 그것을 반으로 나누면 두 창이 폭 0이 되어 **사람 눈에서 사라진다** —
+    /// 그런 값은 쓰지 않는다.
+    /// </summary>
+    [Fact]
+    public void 못_믿을_작업_영역을_가린다()
+    {
+        Assert.False(SideBySideLayout.Usable(new Rect(0, 0, 0, 0)));
+        Assert.False(SideBySideLayout.Usable(Rect.Empty));
+        Assert.False(SideBySideLayout.Usable(new Rect(0, 0, 320, 768)));
+        Assert.False(SideBySideLayout.Usable(new Rect(0, 0, 1024, 200)));
+        Assert.True(SideBySideLayout.Usable(new Rect(0, 0, 1024, 728)));
+        Assert.True(SideBySideLayout.Usable(new Rect(-1920, -300, 1920, 1040)));
+    }
+
+    [Fact]
+    public void 화면_안에_온전히_드는지_가린다()
+    {
+        var area = new Rect(0, 0, 1024, 728);
+        var (left, right) = SideBySideLayout.Halves(area);
+        Assert.True(SideBySideLayout.Inside(area, left));
+        Assert.True(SideBySideLayout.Inside(area, right));
+        // 0.1.8이 새 창을 놓던 자리 — 앞 창에서 28씩 밀어 쌓는다. 작업 영역의 92%(942×670)를 네 번 밀면 오른쪽 ·
+        // 아래가 화면 밖으로 나간다(28×4 = 112, 112 + 942 = 1054 > 1024).
+        Assert.True(SideBySideLayout.Inside(area, new Rect(28, 28, 1024 * 0.92, 728 * 0.92)));
+        Assert.False(SideBySideLayout.Inside(area, new Rect(112, 112, 1024 * 0.92, 728 * 0.92)));
+        Assert.False(SideBySideLayout.Inside(area, new Rect(-200, 0, 512, 728)));
+    }
+
+    [Fact]
+    public void 화면_밖으로_나간_자리를_들여놓는다()
+    {
+        var area = new Rect(0, 0, 1024, 728);
+        Assert.Equal("82,58 942x670", Box(SideBySideLayout.ClampInto(new Rect(100, 76, 942, 670), area)));
+        Assert.Equal("0,0 512x728", Box(SideBySideLayout.ClampInto(new Rect(-300, -200, 512, 728), area)));
+        // 영역보다 큰 창은 영역 크기로 — 그러고도 못 들어가는 자리는 없다.
+        Assert.Equal("0,0 1024x728", Box(SideBySideLayout.ClampInto(new Rect(-50, -50, 1600, 1200), area)));
+        // 다른 모니터에 있던 자리도 이 영역 안으로.
+        Assert.Equal("512,0 512x728", Box(SideBySideLayout.ClampInto(new Rect(2000, 0, 512, 728), area)));
+        Assert.True(SideBySideLayout.Inside(area, SideBySideLayout.ClampInto(new Rect(2000, 0, 512, 728), area)));
+    }
+
+    /// <summary>이미 안에 든 자리는 건드리지 않는다 — 들여놓기가 나란히 놓은 절반을 흔들면 안 된다.</summary>
+    [Fact]
+    public void 이미_안에_든_자리는_그대로_둔다()
+    {
+        var area = new Rect(-1920, -300, 1920, 1040);
+        var (left, right) = SideBySideLayout.Halves(area);
+        Assert.Equal(Box(left), Box(SideBySideLayout.ClampInto(left, area)));
+        Assert.Equal(Box(right), Box(SideBySideLayout.ClampInto(right, area)));
+    }
 }

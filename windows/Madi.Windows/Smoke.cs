@@ -380,6 +380,45 @@ internal sealed class SmokeRun(MainWindow window, string directory)
     /// <summary>한글 음절의 수 — 번역이 실제로 한국어로 왔는지 가린다(같은 글이 그대로 돌아온 것을 '번역했다'로 읽지 않게).</summary>
     private static int Hangul(string text) => text.Count(ch => ch >= '\uac00' && ch <= '\ud7a3');
 
+    /// <summary>
+    /// 두 창이 **사람 눈에** 어떻게 놓였는가 — 번역본 창이 앞에 있는가, 화면 안인가, 원문 창에 덮이지 않았는가.
+    ///
+    /// 창이 <see cref="MainWindow.OpenWindows"/>에 있다는 것은 '열렸다'까지만 말한다. 사용자가 "새 창에 있다는데
+    /// 안 보인다"고 한 자리를 가리려면 맨 앞 창(<see cref="WindowFrame.IsForeground"/>) · z-순서 · 덮인 넓이를 재야 한다.
+    /// 자리는 모두 물리 화소다(<see cref="WindowFrame.Bounds"/> · <see cref="WindowFrame.WorkArea"/>가 그 단위로 답한다).
+    /// </summary>
+    private sealed record WindowPair(string Foreground, int SourceZ, int PaneZ, string SourceState, string PaneState,
+        bool SourceShown, bool PaneShown, double Overlap, bool SourceInside, bool PaneInside,
+        string Area, string Source, string Pane)
+    {
+        /// <summary>번역본 창이 앞에 · 화면 안에 · 원문 창에 덮이지 않고 떴는가. 확인 실행의 검사가 이것을 본다.</summary>
+        public bool Front => Foreground == "번역본" && PaneZ >= 0 && PaneZ < SourceZ;
+
+        public bool Clear => PaneShown && PaneInside && Overlap <= 2 * 2;
+
+        public override string ToString() =>
+            $"앞 창 {Foreground} · z(원문 {SourceZ} / 번역본 {PaneZ}) · 상태(원문 {SourceState} / 번역본 {PaneState})"
+            + $" · 보임(원문 {SourceShown} / 번역본 {PaneShown}) · 덮인 넓이 {Overlap:F0}화소²"
+            + $" · 화면 안(원문 {SourceInside} / 번역본 {PaneInside}) · 작업 영역 {Area} · 원문 {Source} · 번역본 {Pane}";
+    }
+
+    private static string Box(System.Windows.Rect rect) => $"{rect.Left},{rect.Top} {rect.Width}x{rect.Height}";
+
+    private static WindowPair Measure(MainWindow source, MainWindow pane)
+    {
+        var area = WindowFrame.WorkArea(source);
+        var left = WindowFrame.Bounds(source);
+        var right = WindowFrame.Bounds(pane);
+        return new WindowPair(
+            WindowFrame.IsForeground(pane) ? "번역본" : WindowFrame.IsForeground(source) ? "원문" : "다른 창",
+            WindowFrame.ZOrder(source), WindowFrame.ZOrder(pane),
+            source.WindowState.ToString(), pane.WindowState.ToString(),
+            source.IsVisible, pane.IsVisible,
+            SideBySideLayout.OverlapArea(left, right),
+            SideBySideLayout.Inside(area, left), SideBySideLayout.Inside(area, right),
+            Box(area), Box(left), Box(right));
+    }
+
     public async Task RunAsync(JsonElement ready)
     {
         if (started) return;
@@ -1512,7 +1551,6 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             await Task.Run(() => WindowFrame.Drag(from, new Point(from.X - 80, from.Y - 60)));
             await Task.Delay(500);
             var dragged = WindowFrame.Bounds(window);
-            string Box(System.Windows.Rect rect) => $"{rect.Left},{rect.Top} {rect.Width}x{rect.Height}";
             Check("창 크기 — 진짜 마우스로 오른쪽 아래 모서리를 끌면 가로 · 세로가 함께 바뀐다",
                 Math.Abs(bounds.Width - dragged.Width - 80) <= 3 && Math.Abs(bounds.Height - dragged.Height - 60) <= 3
                 && dragged.Left == bounds.Left && dragged.Top == bounds.Top,
@@ -1683,6 +1721,12 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Check("번역 — 모델을 받기 전에는 받아 둔 방향이 없다", readyBefore.Count == 0, readyBefore);
 
             // 1) 문서 전체 — 새 창으로. 받기(약 66MB)와 wasm 싣기와 번역이 모두 이 한 번에 든다.
+            //
+            // **원문 창을 최대화해 둔다** — 사용자가 "번역완료하면 새창에 있다고 하는데 안보이는데?"라고 한 자리다
+            // (2026-12-06). 최대화한 창은 화면을 다 덮으므로, 새 창이 앞에 오지 않으면 그 뒤에 숨는다.
+            window.WindowState = WindowState.Maximized;
+            window.Activate();
+            await Task.Delay(500);
             var windowsBefore = MainWindow.OpenWindows.ToList();
             var started = Stopwatch.StartNew();
             MainWindow.Observer = (from, message) =>
@@ -1766,9 +1810,17 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 new { opened = translated is not null, name = translated?.State.Name });
             if (translated is not null)
             {
+                // 번역본 창이 **사람 눈에** 떴는가 — 최대화한 원문 창 뒤에 숨지 않았는가(사용자가 말한 그 자리).
+                await Task.Delay(700);
+                notes.Add($"번역 — 새 창(원문 최대화): {Measure(window, translated)}");
+                WindowFrame.CaptureScreen(Path.Combine(directory, "translated-front.png"));
                 await Capture("translated.png");
                 translated.Close();
             }
+            await Task.Delay(500);
+            window.WindowState = WindowState.Normal;
+            window.Activate();
+            await Task.Delay(300);
 
             // 2) 고른 글 — 그 자리를 바꾸고, 실행 취소 한 번으로 돌아온다. 방향은 글에서 짐작한다(영어 → 한국어).
             var englishPath = Path.Combine(directory, "translate-en.md");
@@ -1844,10 +1896,14 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             await File.WriteAllBytesAsync(path, Utf8(source));
             await window.LoadFileAsync(path);
             window.WindowState = WindowState.Normal;
+            // 되돌리기가 **정말** 되돌리는지 보려면 원래 크기가 절반 자리와도, 창의 가장 작은 폭과도 달라야 한다.
+            // 전에는 이 창의 폭이 마침 가장 작은 폭(520)이었다 — 되돌릴 때 그 값을 돌려받는 것만으로 '원래 크기'가 되어
+            // 검사가 우연히 초록이었다(CI 47655231990의 before · restored가 둘 다 520x720).
+            window.Width = 700;
+            window.Height = 600;
             window.Activate();
             await Task.Delay(400);
             var before = WindowFrame.Bounds(window);
-            string Box(System.Windows.Rect rect) => $"{rect.Left},{rect.Top} {rect.Width}x{rect.Height}";
 
             var windowsBefore = MainWindow.OpenWindows.ToList();
             var notesBefore = MainWindow.SmokeNotes.Count;
@@ -1900,6 +1956,11 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                     && Math.Abs(left.Height - right.Height) <= 2
                     && (overlap.IsEmpty || overlap.Width <= 2),
                     side);
+                // 번역본 창이 **사람 눈에** 떴는가 — 앞에 · 화면 안에 · 원문 창에 덮이지 않고.
+                var normal = Measure(window, pane);
+                notes.Add($"나란히 보기 — 원문 보통: {normal}");
+                Check("나란히 보기 — 번역본 창이 맨 앞에 · 화면 안에 뜨고 원문 창에 덮이지 않는다",
+                    normal.Front && normal.Clear && normal.SourceInside, normal.ToString());
                 Check("나란히 보기 — 번역본은 저장하지 않은 새 파일이고 이름은 원문 이름에 대상 언어를 끼운 것이다",
                     pane.State.Name == "sidebyside.en.md" && pane.State.Path is null && pane.State.Dirty,
                     new { name = pane.State.Name, path = pane.State.Path, dirty = pane.State.Dirty });
@@ -1987,6 +2048,58 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 Check("나란히 보기 — 끄면 원문 창의 짝도 끊긴다",
                     Field(Child(ended, "sideBySide"), "role") == "none" && window.SideBySidePartner is null,
                     Child(ended, "sideBySide"));
+
+                // 6) **원문 창이 최대화돼 있을 때** — 사용자가 "새 창이 안 보인다"고 한 자리다. 최대화한 창은 화면을 다
+                //    덮으므로, 번역본 창이 앞에 오지 않으면 그 뒤에 숨는다. 같은 문서를 다시 옮기므로 번역은 캐시에서 온다
+                //    (`core/translation/cache.ts`) — 받기도 wasm 싣기도 다시 하지 않는다.
+                window.WindowState = WindowState.Maximized;
+                window.Activate();
+                await Task.Delay(700);
+                var maximizedBefore = WindowFrame.Bounds(window);
+                var windowsBeforeMaximized = MainWindow.OpenWindows.ToList();
+                var notesBeforeMaximized = MainWindow.SmokeNotes.Count;
+                MainWindow? second = null;
+                DrainOthers();
+                var again = Stopwatch.StartNew();
+                window.Run("translateSideBySide");
+                var secondDeadline = DateTime.UtcNow.AddMinutes(5);
+                while (DateTime.UtcNow < secondDeadline)
+                {
+                    second = MainWindow.OpenWindows.Except(windowsBeforeMaximized).FirstOrDefault();
+                    if (second is not null || MainWindow.SmokeNotes.Count > notesBeforeMaximized) break;
+                    await Task.Delay(300);
+                }
+                if (second is null)
+                {
+                    Check("나란히 보기 — 원문 창이 최대화돼 있어도 번역본 창이 앞에 · 화면 안에 뜬다", false, new
+                    {
+                        seconds = Math.Round(again.Elapsed.TotalSeconds, 1),
+                        notes = MainWindow.SmokeNotes.Skip(notesBeforeMaximized).ToList(),
+                    });
+                    return;
+                }
+                await WaitForOther(second, "state", message => Flag(message, "dirty"), seconds: 180);
+                await Task.Delay(900);
+                var maximized = Measure(window, second);
+                notes.Add($"나란히 보기 — 원문 최대화({again.Elapsed.TotalSeconds:F1}초, 캐시): {maximized}");
+                WindowFrame.CaptureScreen(Path.Combine(directory, "sidebyside-maximized.png"));
+                Check("나란히 보기 — 원문 창이 최대화돼 있어도 번역본 창이 앞에 · 화면 안에 뜬다",
+                    maximized.Front && maximized.Clear, maximized.ToString());
+                Check("나란히 보기 — 최대화였던 원문 창도 풀려 번역본 창과 겹치지 않는다",
+                    window.WindowState == WindowState.Normal && maximized.SourceInside && maximized.Overlap <= 2 * 2,
+                    new { state = window.WindowState.ToString(), maximized.Overlap, maximized.SourceInside });
+
+                // 끄면 원문 창이 **최대화로** 돌아온다 — 켜기 전 상태가 그것이었다.
+                window.Run("translateSideBySide");
+                var secondClosed = await Until(() => MainWindow.OpenWindows.Contains(second) ? null : "닫힘", 20);
+                await Task.Delay(900);
+                var restoredMaximized = WindowFrame.Bounds(window);
+                Check("나란히 보기 — 최대화였던 원문 창은 끄면 다시 최대화된다",
+                    secondClosed is not null && window.WindowState == WindowState.Maximized
+                    && Math.Abs(restoredMaximized.Width - maximizedBefore.Width) <= 3,
+                    new { secondClosed, state = window.WindowState.ToString(), before = Box(maximizedBefore), restored = Box(restoredMaximized) });
+                window.WindowState = WindowState.Normal;
+                await Task.Delay(300);
             }
             finally
             {
