@@ -1,0 +1,66 @@
+{
+  "_": [
+    "마디 Windows판의 기기 안 번역 모델 — 껍데기(C#)와 편집기(TypeScript)가 함께 읽는 하나뿐인 목록이다.",
+    "언어를 늘릴 때는 directions에 줄을 더한다. 코드는 고치지 않는다.",
+    "",
+    "모델은 Mozilla Firefox Translations 데스크톱 2.0판의 것을 그대로 쓴다(MPL-2.0, 바꾸지 않았다). 받는 곳은 이 저장소의",
+    "translation-models-1 릴리스다 — 프리릴리스라 releases/latest에 잡히지 않으므로 앱의 새 판 확인과 소개 페이지는 이것을 보지",
+    "않는다. bytes와 sha256은 2026-12-06에 실제 파일에서 잰 값이고, 앱은 받은 릴리스가 적어 둔 digest를 믿지 않고 이 값과",
+    "견준다 — 릴리스가 바뀌어도 앱이 받는 바이트는 바뀌지 않게."
+  ],
+  "release": "translation-models-1",
+  "baseUrl": "https://github.com/ddiiwoong/madi/releases/download/translation-models-1/",
+  "licenseNotice": "Mozilla Firefox Translations 번역 모델 (MPL-2.0) · Bergamot Translator (MPL-2.0)",
+  "directions": [
+    {
+      "source": "ko",
+      "target": "en",
+      "folder": "koen",
+      "files": [
+        {
+          "role": "model",
+          "name": "model.koen.intgemm.alphas.bin",
+          "bytes": 59504955,
+          "sha256": "1c902d6f7a8d7e3efe6ff4f7d4960a369957bca4ce2ce4a6e8572c231d525090"
+        },
+        {
+          "role": "lex",
+          "name": "lex.50.50.koen.s2t.bin",
+          "bytes": 8617080,
+          "sha256": "471cd980c4ba08c240246f9361f64eb5d627848a135b5731d665f9efaa1e26ae"
+        },
+        {
+          "role": "vocab",
+          "name": "vocab.koen.spm",
+          "bytes": 1410063,
+          "sha256": "1c72b740ab793cdc3a8f16913dd6b4e806c77421077dd2d85edeb7be38418598"
+        }
+      ]
+    },
+    {
+      "source": "en",
+      "target": "ko",
+      "folder": "enko",
+      "files": [
+        {
+          "role": "model",
+          "name": "model.enko.intgemm.alphas.bin",
+          "bytes": 59504955,
+          "sha256": "1c310a79b61b8824b2eb26b045db043d92722f3e66ea06998f7c89f48da9f6bc"
+        },
+        {
+          "role": "lex",
+          "name": "lex.50.50.enko.s2t.bin",
+          "bytes": 6676356,
+          "sha256": "7734265822ce315c72334ad538e698ab3900ab8e8f04bd43768d0aecad6b6df7"
+        },
+        {
+          "role": "vocab",
+          "name": "vocab.enko.spm",
+          "bytes": 1406926,
+          "sha256": "709bf0e425345e0e92ce41ed84348a1296a2107c92bdb6624404450ffecbd1f9"
+        }
+      ]
+    }
+  ]
+}

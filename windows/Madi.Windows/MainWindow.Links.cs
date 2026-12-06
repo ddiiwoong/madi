@@ -60,6 +60,8 @@ public sealed partial class MainWindow
         afterLoad.Clear();
         foreach (var url in options.Urls) await RunLinkAsync(url);
         SweepStagedImages();
+        // 번역 모델이 받아져 있는 방향 — 없으면 빈 목록이다(명령은 그대로 있고, 누르면 받을지 묻는다).
+        PostTranslationReady();
         if (!launchChecked && !SmokeMode && !PackageIdentity.IsPackaged)
         {
             launchChecked = true;

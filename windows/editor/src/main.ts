@@ -36,6 +36,8 @@ import { listIndentation } from "./editor/indent.ts";
 import { holdRevealWhilePressing, isHeld } from "./editor/press.ts";
 import { richCopy } from "./editor/copy.ts";
 import { cssVariables } from "./core/settings.ts";
+import { TranslationFlow } from "./editor/translating.ts";
+import type { TranslationDirection } from "./core/translation/direction.ts";
 
 declare global {
   interface Window {
@@ -120,6 +122,9 @@ const outlinePanel = new OutlinePanel((heading) => {
 
 const picker = new Picker();
 
+/** 번역 모델이 받아져 있는 방향들 — 껍데기가 켤 때와 받은 뒤에 알려 준다(`translationReady`). */
+let translationReady: TranslationDirection[] = [];
+
 const commands: Record<string, (arg?: string) => void> = {
   new: () => post({ type: "command", name: "new" }),
   open: () => post({ type: "command", name: "open" }),
@@ -145,6 +150,9 @@ const commands: Record<string, (arg?: string) => void> = {
   print: () => void printDocument(),
   docInfo: () => status.say(documentInfo()),
   menu: () => post({ type: "command", name: "menu" }),
+  // 번역(기기 안) — 고른 글은 그 자리에, 문서 전체는 새 창으로. 규칙은 `core/translation/`에 있다.
+  translate: () => void translation.run(),
+  translateLanguage: () => translation.chooseAndRun(),
   // `madi://` 링크(껍데기가 읽어 보낸다) — 줄로 가기 · 찾기 · 끝에 더하기 · 끝으로.
   goToLine: (arg) => goToLine(Number(arg)),
   search: (arg) => startSearch(arg ?? ""),
@@ -185,6 +193,9 @@ const shortcuts = Prec.highest(keymap.of([
   { key: "Mod-p", run: () => (commands.print!(), true) },
   { key: "Mod-Alt-o", run: () => (commands.quickOpen!(), true) },
   { key: "Mod-Shift-p", run: () => (commands.commandPalette!(), true) },
+  // macOS판의 ⌘⇧T · ⌥⌘⇧T 자리. 둘 다 비어 있는 것을 확인했다(`core/catalog.ts`와 `MainWindow.cs`).
+  { key: "Mod-Shift-t", run: () => (commands.translate!(), true) },
+  { key: "Mod-Alt-Shift-t", run: () => (commands.translateLanguage!(), true) },
   { key: "Mod-=", run: () => (commands.textBigger!(), true) },
   { key: "Mod-+", run: () => (commands.textBigger!(), true) },
   { key: "Mod--", run: () => (commands.textSmaller!(), true) },
@@ -277,6 +288,41 @@ view.focus();
 
 formatBar.attach(view);
 codeCopy.attach(view);
+
+/**
+ * 번역 — 규칙(`core/translation/`)과 엔진(`editor/translate.ts`)을 화면에 잇는다. 모델을 받는 일과 알림창 · 새 창은 껍데기의
+ * 것이다(번역 자체는 이 PC 안에서 돌고, 네트워크로 나가는 길은 모델 받기뿐이다).
+ */
+const translation = new TranslationFlow(view, {
+  readyDirections: () => translationReady,
+  requestModels: async (direction) => {
+    try {
+      const reply = await ask<"translationModels">({ type: "translationModels", direction });
+      if (reply.ok && !translationReady.some((ready) => ready.source === direction.source && ready.target === direction.target)) {
+        translationReady = [...translationReady, direction];
+      }
+      return { ok: reply.ok, message: reply.message };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  },
+  openAsNewDocument: (text, name) => post({ type: "composeNew", text, suggestedName: name }),
+  alert: (message, recovery) => {
+    if (hasHost) post({ type: "notice", message, recovery });
+    else status.say([message, recovery].filter(Boolean).join(" "), true);
+  },
+  say: (text, isError) => status.say(text, isError),
+  documentPath: () => info.path,
+  pickDirection: (choices, onPick) => {
+    openPicker("번역 언어", choices.map((choice): PickItem => ({
+      title: choice.label,
+      detail: translationReady.some((ready) => ready.source === choice.direction.source && ready.target === choice.direction.target)
+        ? "모델이 이 PC에 있습니다"
+        : "모델을 받아야 합니다",
+      run: () => onPick(choice.direction),
+    })));
+  },
+});
 
 blockServices.openUrl = (url) => post({ type: "openUrl", url });
 blockServices.loadImage = async (path) => {
@@ -586,8 +632,14 @@ function startSearch(text: string): void {
   findNext(view);
 }
 
-/** `madi://new`(경로 없이) — 받은 글로 새 문서. 사람이 쓴 것처럼 들여 고친 상태가 된다(닫을 때 묻는다). 캐럿은 끝. */
-function compose(text: string): void {
+/**
+ * `madi://new`(경로 없이) — 받은 글로 새 문서. 사람이 쓴 것처럼 들여 고친 상태가 된다(닫을 때 묻는다). 캐럿은 끝.
+ *
+ * `name`이 오면(번역본) 제목과 저장 제안값이 그것이다. 경로는 여전히 null이다 — 저장한 적 없는 문서이고, 저장하면 평소처럼
+ * '다른 이름으로 저장' 창이 뜬다.
+ */
+function compose(text: string, name?: string): void {
+  if (name !== undefined && name !== "") info = { ...info, name, kind: fileKind(name) };
   const body = normalizeLineBreaks(text, "\n");
   view.dispatch({
     // 넣는 글은 문서의 줄 끝으로(CodeMirror는 정한 줄 끝만 줄로 나눈다), 자리는 줄 끝을 한 칸으로 센다.
@@ -914,7 +966,10 @@ onHostMessage((message) => {
       }
       break;
     case "compose":
-      compose(message.text);
+      compose(message.text, message.name);
+      break;
+    case "translationReady":
+      translationReady = message.directions.map((direction) => ({ source: direction.source, target: direction.target }));
       break;
     case "smoke":
       if (smoke) void runSmoke(message);
@@ -1078,6 +1133,10 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         formatBar: formatBar.report,
         codeCopy: codeCopy.report,
         toast: status.report,
+        translation: {
+          ...translation.report,
+          ready: translationReady.map((direction) => `${direction.source}-${direction.target}`),
+        },
         colors: {
           background: getComputedStyle(view.dom).backgroundColor,
           text: getComputedStyle(view.contentDOM).color,

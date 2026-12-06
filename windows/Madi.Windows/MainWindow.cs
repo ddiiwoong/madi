@@ -282,6 +282,10 @@ public sealed partial class MainWindow : Window
             var tools = Heading(bar ? "도구" : "도구(_T)");
             // LLM 키는 숨긴다(2026-11-28, 사용자 — "두 판 모두에서 숨겨줘"). 교정 자체가 없어 키를 둘 곳만 있었다. 창(`LlmKeysWindow`)과
             // 저장소(`CredentialStore`)는 남긴다 — 교정을 넣을 때 여기와 명령 목록(`core/catalog.ts`)에 다시 단다.
+            // 번역(기기 안, Bergamot) — macOS판 도구 메뉴의 `Apple 번역 ⌘⇧T` · `번역 언어 선택… ⌥⌘⇧T` 자리.
+            tools.Items.Add(Item("번역(_T)", "Ctrl+Shift+T", () => Run("translate")));
+            tools.Items.Add(Item("번역 언어 선택(_L)…", "Ctrl+Alt+Shift+T", () => Run("translateLanguage")));
+            tools.Items.Add(new Separator());
             tools.Items.Add(Item("기본 앱 설정 열기(_D)…", "", OpenDefaultAppsSettings));
             var help = Heading(bar ? "도움말" : "도움말(_H)");
             // Store판(MSIX)은 Store가 업데이트한다 — GitHub에 묻는 확인은 설치 파일판만.
@@ -463,6 +467,8 @@ public sealed partial class MainWindow : Window
             return;
         }
         Core.SetVirtualHostNameToFolderMapping(AppHost, editorFolder, CoreWebView2HostResourceAccessKind.Deny);
+        // 받아 둔 번역 모델을 같은 출처의 길 하나로만 열어 준다(`MainWindow.Translation.cs`에 고른 까닭이 있다).
+        AddTranslationRoute();
         Core.NavigationStarting += (_, e) =>
         {
             if (!IsAppUri(e.Uri)) e.Cancel = true;
@@ -583,6 +589,15 @@ public sealed partial class MainWindow : Window
                     break;
                 case "openPath":
                     if (Field(message, "path") is { } picked && File.Exists(picked)) OpenPath(picked);
+                    break;
+                case "translationModels":
+                    await ReplyTranslationModelsAsync(Number(message, "id"), message);
+                    break;
+                case "composeNew":
+                    ComposeInNewWindow(Field(message, "text") ?? "", Field(message, "suggestedName"));
+                    break;
+                case "notice":
+                    ShowNotice(Field(message, "message") ?? "", Field(message, "recovery"));
                     break;
                 case "drop":
                 {
@@ -1164,5 +1179,22 @@ public sealed partial class MainWindow : Window
         }
         // 편집기의 메시지를 받는 중일 수 있다 — 그 안에서 모달 창을 띄우지 않고 다음 차례에(WebView2가 권하는 방식).
         Dispatcher.InvokeAsync(() => MessageBox.Show(this, message, "마디", MessageBoxButton.OK, MessageBoxImage.Error));
+    }
+
+    /// <summary>
+    /// 한 문장 + 다음에 할 일. 번역이 쓴다 — 무엇이 잘못됐는지와 무엇을 하면 되는지를 가른 채로 보인다(macOS판
+    /// <c>errorDescription</c> · <c>recoverySuggestion</c>과 같은 가름). 오류가 아니라 안내이므로 느낌표를 달지 않는다.
+    /// </summary>
+    private void ShowNotice(string message, string? recovery)
+    {
+        if (message.Length == 0) return;
+        if (smoke is not null || SmokeMode)
+        {
+            SmokeNotes.Add(recovery is { Length: > 0 } ? $"{message} {recovery}" : message);
+            smoke?.Note(message);
+            return;
+        }
+        var body = recovery is { Length: > 0 } ? $"{message}\n\n{recovery}" : message;
+        Dispatcher.InvokeAsync(() => MessageBox.Show(this, body, "마디 번역", MessageBoxButton.OK, MessageBoxImage.Information));
     }
 }

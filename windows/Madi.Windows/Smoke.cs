@@ -255,6 +255,14 @@ internal sealed class SmokeRun(MainWindow window, string directory)
     private static JsonElement Child(JsonElement message, string name) =>
         message.ValueKind == JsonValueKind.Object && message.TryGetProperty(name, out var value) ? value : default;
 
+    /// <summary>글의 배열 — 번역이 받아 둔 방향 목록(`ko-en`)을 이것으로 읽는다.</summary>
+    private static List<string> Strings(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var array)
+        && array.ValueKind == JsonValueKind.Array
+            ? array.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString()!).ToList()
+            : [];
+
     private static Dictionary<string, int> Counts(JsonElement value) =>
         value.ValueKind == JsonValueKind.Object
             ? value.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.GetInt32())
@@ -1630,6 +1638,131 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             // CI가 쓴다 — 앱이 쓰는 그 인수 그대로 설치 파일을 돌려 본다(/LOG=은 CI가 제 자리로 바꾼다).
             installArguments = UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: false);
             installArgumentsRelaunch = UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: true);
+        });
+
+        // 10½. 번역 — **진짜 릴리스에서 앱의 받기 길로 모델을 받아** 이 PC 안에서 옮긴다(Bergamot wasm, `editor/translate.ts`).
+        //      가짜 번역기로 가릴 수 없는 것을 여기서 가린다: 받기 길이 실제로 통하는가, 받아 둔 폴더를 편집기가 읽을 수 있는가
+        //      (`WebResourceRequested` 길이 정말 걸리는가 — 이 Mac에는 WebView2가 없어 CI만 잴 수 있다), wasm이 WebView2에서
+        //      도는가, 그리고 옮긴 글이 **마크업을 그대로 지키는가**.
+        await Scenario("번역", async () =>
+        {
+            var source = string.Join("\n", [
+                "# 마디",
+                "",
+                "**굵게**와 `인라인 코드`, [문서 링크](https://example.com/guide)가 든 문단입니다.",
+                "",
+                "- 목록 항목 하나",
+                "- 목록 항목 둘",
+                "",
+                "| 이름 | 뜻 |",
+                "| --- | --- |",
+                "| 마디 | 토막이나 이음매 |",
+                "",
+                "```swift",
+                "let code = \"번역되지 않는다\"",
+                "```",
+                "",
+                "수식 $x^2 + y^2$ 도 그대로 남습니다.",
+                "",
+            ]);
+            var path = Path.Combine(directory, "translate.md");
+            await File.WriteAllBytesAsync(path, Utf8(source));
+            await window.LoadFileAsync(path);
+
+            // 아직 받은 모델이 없다 — 명령은 있고, 누르면 받을지 묻는다(확인 실행에서는 묻지 않고 받는다).
+            var before = await Digest();
+            var readyBefore = Strings(Child(before, "translation"), "ready");
+            Check("번역 — 모델을 받기 전에는 받아 둔 방향이 없다", readyBefore.Count == 0, readyBefore);
+
+            // 1) 문서 전체 — 새 창으로. 받기(약 66MB)와 wasm 싣기와 번역이 모두 이 한 번에 든다.
+            var windowsBefore = MainWindow.OpenWindows.ToList();
+            var started = Stopwatch.StartNew();
+            MainWindow.Observer = (from, message) =>
+            {
+                if (from != window) others.Writer.TryWrite((from, message));
+            };
+            MainWindow? translated = null;
+            JsonElement result = default;
+            try
+            {
+                DrainOthers();
+                window.Run("translate");
+                translated = await Until(() => MainWindow.OpenWindows.Except(windowsBefore).FirstOrDefault(), 600);
+                if (translated is not null)
+                {
+                    await WaitForOther(translated, "state", message => Flag(message, "dirty"), seconds: 120);
+                    translated.Post(new { type = "smoke", action = "digest" });
+                    result = await WaitForOther(translated, "digest", seconds: 60);
+                }
+            }
+            finally
+            {
+                MainWindow.Observer = null;
+            }
+            var elapsed = started.Elapsed;
+            var text = translated is null ? "" : Field(result, "text") ?? "";
+            notes.Add($"번역 ko→en: 받기+싣기+번역 {elapsed.TotalSeconds:F1}초, 원문 {source.Length}자 → {text.Length}자");
+
+            // 모델이 그 자리에 있고, 앱에 적어 둔 크기와 같다.
+            var koen = TranslationModels.For("ko", "en");
+            var fetched = koen is not null && TranslationModels.IsReady(koen);
+            Check("번역 — 진짜 릴리스에서 받은 모델이 적어 둔 크기 · 해시로 그 폴더에 있다", fetched,
+                new { folder = koen is null ? null : TranslationModels.FolderFor(koen), ready = fetched });
+
+            // 마크업이 그대로다 — 번역기가 자리표를 잃었으면 여기서 빨개진다(링크 글이 사라지고 조각이 문장 끝에 붙는다).
+            var links = Regex.Matches(text, @"\[[^\]]+\]\(https://example\.com/guide\)").Count;
+            var bold = Regex.Matches(text, @"\*\*[^*]+\*\*").Count;
+            var code = Regex.Matches(text, "`[^`]+`").Count;
+            var leftovers = Regex.Matches(text, @"\{\{\d+\}\}|⟦\d+⟧|§\d+§").Count;
+            Check("번역 — 링크 · 굵게 · 인라인 코드 · 수식이 그대로, 자리표는 하나도 남지 않는다",
+                links == 1 && bold == 1 && code >= 1 && leftovers == 0 && text.Contains("$x^2 + y^2$"),
+                new { links, bold, code, leftovers, math = text.Contains("$x^2 + y^2$") });
+            // 건드리지 않는 것 — 코드 블록 안의 글과 표 구분선은 원문 그대로다.
+            Check("번역 — 코드 블록과 표 구분선은 번역기를 거치지 않는다",
+                text.Contains("let code = \"번역되지 않는다\"") && text.Contains("| --- | --- |"),
+                new { codeBlock = text.Contains("let code = \"번역되지 않는다\""), delimiter = text.Contains("| --- | --- |") });
+            // 표의 칸 수가 그대로다 — 자리표가 옮겨지면 칸이 늘거나 줄어든다.
+            var rows = text.Split('\n').Where(line => line.StartsWith("| ", StringComparison.Ordinal)).ToList();
+            Check("번역 — 표의 칸 수가 그대로다", rows.Count == 3 && rows.All(row => row.Count(ch => ch == '|') == 3),
+                rows.Select(row => row.Count(ch => ch == '|')));
+            // 실제로 영어가 됐다 — 같은 글이 그대로 돌아온 것을 '번역했다'로 읽지 않는다.
+            var latin = text.Count(char.IsAsciiLetter);
+            Check("번역 — 글이 실제로 영어가 됐다", latin > 120 && text != source, new { latin, same = text == source });
+            Check("번역 — 번역본은 원본을 덮지 않고 새 창으로 열린다(이름은 foo.en.md)",
+                translated is not null && Field(result, "text") != source && File.ReadAllText(path) == source,
+                new { opened = translated is not null, name = translated?.State.Name });
+            if (translated is not null)
+            {
+                await Capture("translated.png");
+                translated.Close();
+            }
+
+            // 2) 고른 글 — 그 자리를 바꾸고, 실행 취소 한 번으로 돌아온다. 방향은 글에서 짐작한다(영어 → 한국어).
+            var englishPath = Path.Combine(directory, "translate-en.md");
+            const string english = "Madi is a native Markdown editor. You edit the rendered document itself.\n";
+            await File.WriteAllBytesAsync(englishPath, Utf8(english));
+            await window.LoadFileAsync(englishPath);
+            Drain();
+            window.Post(new { type = "smoke", action = "select", from = 0, to = english.TrimEnd('\n').Length });
+            var selected = Stopwatch.StartNew();
+            window.Run("translate");
+            var inPlace = await DigestUntil(message => Field(message, "text") != english.TrimEnd('\n')
+                && Field(message, "text") != english, seconds: 600);
+            notes.Add($"번역 en→ko: 받기+싣기+번역 {selected.Elapsed.TotalSeconds:F1}초");
+            var replaced = Field(inPlace, "text") ?? "";
+            var hangul = replaced.Count(ch => ch >= '\uac00' && ch <= '\ud7a3');
+            Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다", hangul > 10, new { hangul, replaced });
+
+            window.Run("undo");
+            var undone = await DigestUntil(message => Field(message, "text") == english.TrimEnd('\n'), seconds: 20);
+            Check("번역 — 실행 취소 한 번으로 원문이 돌아온다", Field(undone, "text") == english.TrimEnd('\n'),
+                Field(undone, "text"));
+
+            var after = await Digest();
+            var readyAfter = Strings(Child(after, "translation"), "ready");
+            Check("번역 — 받은 뒤에는 두 방향 모두 바로 번역할 수 있다",
+                readyAfter.Contains("ko-en") && readyAfter.Contains("en-ko"), readyAfter);
+            Check("번역 — 끝나면 진행 창이 사라진다", !Flag(Child(after, "translation"), "shown"), Child(after, "translation"));
         });
 
         // 11. PDF — 다크에서 내보내도 흰 종이 · 문서 전체. 끝나면 다크로 돌아온다. 마지막 화면.
