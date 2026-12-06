@@ -377,6 +377,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
 
     private static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
+    /// <summary>한글 음절의 수 — 번역이 실제로 한국어로 왔는지 가린다(같은 글이 그대로 돌아온 것을 '번역했다'로 읽지 않게).</summary>
+    private static int Hangul(string text) => text.Count(ch => ch >= '\uac00' && ch <= '\ud7a3');
+
     public async Task RunAsync(JsonElement ready)
     {
         if (started) return;
@@ -1776,12 +1779,15 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             var selected = Stopwatch.StartNew();
             var notesBeforeInPlace = MainWindow.SmokeNotes.Count;
             window.Run("translate");
+            // **한글이 들어왔는지**로 기다린다. 전에는 "digest의 글이 원문과 다르면 끝난 것"으로 보았는데, digest의 `text`는
+            // 파일 그대로여서 끝의 줄바꿈이 붙어 있다 — 첫 digest에서 바로 "다르다"가 되어 번역을 기다리지 않고 지나갔다
+            // (그래서 0.0초가 적혔고 `replaced`가 영어 그대로였다). 무엇이 와야 하는지로 기다리면 그 꼴의 실수가 막힌다.
             var untilInPlace = DateTime.UtcNow.AddMinutes(10);
             JsonElement inPlace = default;
             while (DateTime.UtcNow < untilInPlace)
             {
                 inPlace = await Digest();
-                if (Field(inPlace, "text") != english.TrimEnd('\n')) break;
+                if (Hangul(Field(inPlace, "text") ?? "") > 10) break;
                 if (MainWindow.SmokeNotes.Count > notesBeforeInPlace) break;
                 await Task.Delay(500);
             }
@@ -1796,13 +1802,16 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 });
                 return;
             }
-            var hangul = replaced.Count(ch => ch >= '\uac00' && ch <= '\ud7a3');
-            Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다", hangul > 10, new { hangul, replaced });
+            var hangul = Hangul(replaced);
+            // 고른 자리만 바뀌었다 — 끝의 줄바꿈은 고르지 않았으므로 그대로 남고, 영어 원문은 한 글자도 남지 않는다.
+            Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다",
+                hangul > 10 && replaced.EndsWith('\n') && !replaced.Contains("You edit the rendered", StringComparison.Ordinal),
+                new { hangul, replaced });
 
+            // 실행 취소 한 번 — 기대값은 digest의 꼴, 곧 **파일 그대로**(끝 줄바꿈 포함)다.
             window.Run("undo");
-            var undone = await DigestUntil(message => Field(message, "text") == english.TrimEnd('\n'), seconds: 20);
-            Check("번역 — 실행 취소 한 번으로 원문이 돌아온다", Field(undone, "text") == english.TrimEnd('\n'),
-                Field(undone, "text"));
+            var undone = await DigestUntil(message => Field(message, "text") == english, seconds: 30);
+            Check("번역 — 실행 취소 한 번으로 원문이 돌아온다", Field(undone, "text") == english, Field(undone, "text"));
 
             var after = await Digest();
             var readyAfter = Strings(Child(after, "translation"), "ready");
