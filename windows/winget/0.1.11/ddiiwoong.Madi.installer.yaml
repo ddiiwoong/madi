@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: ddiiwoong.Madi
+PackageVersion: 0.1.11
+MinimumOSVersion: 10.0.17763.0
+InstallerType: inno
+Scope: user
+InstallModes:
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+FileExtensions:
+- log
+- markdown
+- md
+- mdown
+- mdx
+- mkd
+- mkdn
+- text
+- txt
+Protocols:
+- madi
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.EdgeWebView2Runtime
+ProductCode: '{6F0D6A52-3C1B-4E5B-9D7A-2A9E1C4B8F31}_is1'
+AppsAndFeaturesEntries:
+- DisplayName: 마디
+  Publisher: ddiiwoong
+  ProductCode: '{6F0D6A52-3C1B-4E5B-9D7A-2A9E1C4B8F31}_is1'
+InstallationMetadata:
+  DefaultInstallLocation: '%LOCALAPPDATA%\Programs\Madi'
+ReleaseDate: 2026-12-06
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/ddiiwoong/madi/releases/download/v0.1.11/Madi-0.1.11-windows-x64-setup.exe
+  InstallerSha256: 574A618E6699C76BB85628AE8742930C9E9C616EF4EDACF21C957613CAC32325
+ManifestType: installer
+ManifestVersion: 1.28.0
