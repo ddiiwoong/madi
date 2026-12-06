@@ -223,20 +223,6 @@ public sealed partial class MainWindow
         return answer == MessageBoxResult.Yes;
     }
 
-    /// <summary>
-    /// 번역본을 새 창으로 — 글이 들어가면 고친 상태다(닫을 때 묻는다). 이름이 있으면 제목과 저장 제안값이 그것이다
-    /// (<c>foo.en.md</c>). 원본은 건드리지 않는다 — macOS판도 문서 전체 번역은 새 창으로 연다.
-    /// </summary>
-    private static void ComposeInNewWindow(string text, string? suggestedName)
-    {
-        OpenWindow(null, window =>
-        {
-            if (text.Length == 0) return;
-            if (suggestedName is { Length: > 0 }) window.Post(new { type = "compose", text, name = suggestedName });
-            else window.Post(new { type = "compose", text });
-        });
-    }
-
     /// <summary>받는 동안의 작은 창 — 업데이트의 것과 같은 꼴이되 어디까지 왔는지 보인다(70MB는 길다).</summary>
     private sealed class TranslationProgressWindow
     {
