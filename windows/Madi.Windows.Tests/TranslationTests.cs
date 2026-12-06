@@ -295,6 +295,38 @@ public sealed class TranslationTests : IDisposable
     {
         // 다른 출처(두 번째 가상 호스트)로 두면 CORS를 열어야 하고, 그러면 그 폴더가 출처를 가리지 않고 열린다.
         Assert.Equal("/translation-models/", MainWindow.TranslationPath);
+        Assert.Equal("/bergamot/", MainWindow.EnginePath);
+    }
+
+    [Fact]
+    public void 엔진_파일도_같은_길로_주고_목록에_있는_다섯만_준다()
+    {
+        // 가상 호스트 매핑을 Deny로 둔 채로는 **일꾼의 fetch가 막힌다**(CI 47615944282에서 Failed to fetch로 봄).
+        // 그래서 wasm과 일꾼도 이 길로 준다 — 매핑을 Allow로 넓히지 않는다.
+        Assert.Equal(
+            new[]
+            {
+                "bergamot-translator-worker.js", "bergamot-translator-worker.wasm", "translator-worker.js", "worker.js",
+            },
+            MainWindow.EngineFiles.Keys.OrderBy(name => name, StringComparer.Ordinal));
+        // wasm은 instantiateStreaming이 받는 형식이어야 한다 — 다른 형식이면 바이트로 다시 싣느라 느려지거나 터진다.
+        Assert.Equal("application/wasm", MainWindow.EngineFiles["bergamot-translator-worker.wasm"]);
+        foreach (var name in new[] { "worker.js", "translator-worker.js", "bergamot-translator-worker.js" })
+        {
+            Assert.StartsWith("text/javascript", MainWindow.EngineFiles[name]);
+        }
+
+        // 길 가리기: 우리 길이 아니면 둘 다 null(매핑이 준다), 우리 길인데 목록에 없으면 404.
+        (string? Path, string? Type) none = (null, null);
+        (string? Path, string? Type) notListed = (null, "");
+        Assert.Equal(none, MainWindow.Resolve("/index.html"));
+        Assert.Equal(none, MainWindow.Resolve("/main.js"));
+        Assert.Equal(notListed, MainWindow.Resolve("/bergamot/secret.txt"));
+        Assert.Equal(notListed, MainWindow.Resolve("/bergamot/../index.html"));
+        Assert.Equal(notListed, MainWindow.Resolve("/bergamot/LICENSE-MPL-2.0.txt"));
+        // 목록에 있는 이름은 형식이 붙는다(파일은 깐 뒤에만 있다 — 여기서는 경로가 null이어도 형식이 온다).
+        Assert.Equal("application/wasm", MainWindow.Resolve("/bergamot/bergamot-translator-worker.wasm").Type);
+        Assert.Equal("application/octet-stream", MainWindow.Resolve("/translation-models/koen/x").Type);
     }
 
     /// <summary>파일 이름으로 바이트를 주는 가짜 전송. 허용 목록 · 리디렉트 · 크기 검사는 가짜에서도 똑같이 거친다.</summary>
