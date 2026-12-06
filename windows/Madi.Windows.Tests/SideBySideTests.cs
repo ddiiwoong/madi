@@ -159,8 +159,10 @@ public sealed class SideBySideTests
         var (left, right) = SideBySideLayout.Halves(area);
         Assert.True(SideBySideLayout.Inside(area, left));
         Assert.True(SideBySideLayout.Inside(area, right));
-        // 0.1.8이 새 창을 놓던 자리 — 작업 영역의 92% 크기에 28을 더하면 오른쪽 · 아래가 화면 밖으로 나간다.
-        Assert.False(SideBySideLayout.Inside(area, new Rect(28, 28, 1024 * 0.92, 728 * 0.92)));
+        // 0.1.8이 새 창을 놓던 자리 — 앞 창에서 28씩 밀어 쌓는다. 작업 영역의 92%(942×670)를 네 번 밀면 오른쪽 ·
+        // 아래가 화면 밖으로 나간다(28×4 = 112, 112 + 942 = 1054 > 1024).
+        Assert.True(SideBySideLayout.Inside(area, new Rect(28, 28, 1024 * 0.92, 728 * 0.92)));
+        Assert.False(SideBySideLayout.Inside(area, new Rect(112, 112, 1024 * 0.92, 728 * 0.92)));
         Assert.False(SideBySideLayout.Inside(area, new Rect(-200, 0, 512, 728)));
     }
 
