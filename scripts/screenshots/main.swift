@@ -79,7 +79,15 @@ func render(_ name: String, source: String, width: CGFloat, codeView: Bool, care
     print(name, "\(Int(bounds.width))x\(Int(bounds.height))pt")
 }
 
-render("live-preview.png", source: source, width: 720, codeView: false, caretOn: "보는 화면에서")
+/// 첫 문단 줄 — 캐럿을 둘 곳. 샘플의 언어(`docs/images/sample.md`, `docs/images/en/sample.md`)와 상관없이 같은 자리다.
+func firstParagraphLine(_ path: String) -> String {
+    let text = try! String(contentsOfFile: path, encoding: .utf8)
+    return String(text.split(separator: "\n").first {
+        !$0.hasPrefix("#") && !$0.trimmingCharacters(in: .whitespaces).isEmpty
+    }!)
+}
+
+render("live-preview.png", source: source, width: 720, codeView: false, caretOn: firstParagraphLine(source))
 render("source-view.png", source: source, width: 720, codeView: true, caretOn: nil)
 // 구문 강조는 따로 — 세 언어를 한 장에. 같은 폴더의 `highlight.md`를 그린다.
 let highlight = URL(fileURLWithPath: source).deletingLastPathComponent()

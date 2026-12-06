@@ -143,6 +143,7 @@ l10n-check:
 
 # README·기능 안내의 그림을 실제 편집기로 다시 그린다(docs/images/*.png). 공개용 샘플 문서
 # `docs/images/sample.md`만 그린다 — 앱 창을 찍으면 최근 문서·파일 목록이 함께 찍힌다.
+# 영어 README와 영어 소개 페이지용 그림은 영어 샘플(`docs/images/en/`)로 따로 그린다.
 # 화면을 바꾸는 변경 뒤에 돌려 그림이 거짓이 되지 않게 한다.
 .PHONY: screenshots
 screenshots:
@@ -152,6 +153,7 @@ screenshots:
 		Sources/Madi/App/AppLog.swift Sources/Madi/App/AppEnvironment.swift \
 		scripts/screenshots/main.swift
 	@$(BUILD)/screenshots/render docs/images/sample.md docs/images
+	@$(BUILD)/screenshots/render docs/images/en/sample.md docs/images/en
 
 # 앱 아이콘 — scripts/icon/main.swift가 크기마다 따로 그리고 iconutil이 .icns로 묶는다.
 # 결과(Sources/Madi/Resources/AppIcon.icns)는 저장소에 둔다 — 빌드가 이 타깃에 기대지 않게.
