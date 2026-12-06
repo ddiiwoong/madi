@@ -2147,6 +2147,29 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                     Check("나란히 보기 — 끄면 최대화가 다시 된다(WS_MAXIMIZEBOX · 단추 켜짐 · SystemCommands로 최대화)",
                         (styleAfter & SideBySideLayout.MaximizeBox) != 0 && enabledAfter && tipAfter == "최대화" && maximizedAgain is not null,
                         new { style = $"0x{styleAfter:X8}", enabled = enabledAfter, tip = tipAfter, maximizedAgain });
+
+                    // 대조 — 짝 없는 창에 같은 Win+↑ · 같은 끌기(제목 막대 (80, 20)에서 위 끝으로). 이것이 최대화하면 위의 두 검사가
+                    // 정말 OS의 길을 잰 것이다(그러지 않으면 이 러너에서 그 길이 아예 안 도는 것). 검사가 아니라 기록이다 —
+                    // 러너의 Windows 설정(창 끌어 붙이기)에 따라 다를 수 있다.
+                    var placedBefore = (window.Left, window.Top, window.Width, window.Height);
+                    window.Activate();
+                    await Task.Delay(500);
+                    var frontNow = WindowFrame.IsForeground(window);
+                    WindowFrame.PressWindowsUp();
+                    var byKey = await Until(() => window.WindowState == WindowState.Maximized ? "최대화" : null, 3);
+                    window.WindowState = WindowState.Normal;
+                    await Task.Delay(500);
+                    var grip = window.Chrome.PointToScreen(new Point(80, 20));
+                    var gripHit = WindowFrame.HitTest(window, grip);
+                    var gripTop = WindowFrame.WorkArea(window).Top;
+                    await Task.Run(() => WindowFrame.Drag(grip, new Point(grip.X, gripTop)));
+                    var byDrag = await Until(() => window.WindowState == WindowState.Maximized ? "최대화" : null, 3);
+                    var dragBounds = Box(WindowFrame.Bounds(window));
+                    window.WindowState = WindowState.Normal;
+                    (window.Left, window.Top, window.Width, window.Height) = placedBefore;
+                    await Task.Delay(500);
+                    notes.Add($"나란히 보기 — 대조(짝 없는 원문 창): Win+↑ 앞 창 {frontNow} → {byKey ?? "최대화 안 됨"}"
+                        + $" · 위 끝으로 끌기 hit {gripHit} {grip.X},{grip.Y}→{grip.X},{gripTop} → {byDrag ?? "최대화 안 됨"} ({dragBounds})");
                 }
 
                 // 6) **원문 창이 최대화돼 있을 때** — 사용자가 "새 창이 안 보인다"고 한 자리다. 최대화한 창은 화면을 다
