@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -8,6 +9,7 @@ using System.Text.Json;
 using System.Text.Unicode;
 using System.Threading.Channels;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
@@ -23,12 +25,18 @@ namespace Madi;
 /// <item>라이브 프리뷰와 목차를 켠 화면(<c>editor.png</c>)</item>
 /// <item>블록 그림 — 앞머리 카드 · 표 · Mermaid · KaTeX · 그림이 모두 그려지는지, 할 일 상자를 누르면 파일이 바뀌는지(<c>blocks.png</c> ·
 /// <c>blocks-end.png</c>)</item>
+/// <item>표 — 열이 많아도 머리 칸이 한 줄이고(음절마다 꺾이지 않는다) 넘치는 표만 가로로 굴리는지, 칸 안의 <c>&lt;br&gt;</c>이 줄바꿈인지
+/// (<c>tables.png</c>)</item>
+/// <item>각주 — 참조 <c>[^1]</c>과 정의 줄의 라벨이 작은 위첨자인지, 정의 없는 참조는 쓴 그대로인지, Ctrl+클릭으로 정의 ↔ 첫 참조를
+/// 오가는지(<c>footnotes.png</c>)</item>
 /// <item>명령 팔레트 · 빠른 열기가 거르는지(<c>palette.png</c> · <c>quickopen.png</c>)</item>
 /// <item>한 번만 켜기 · <c>madi://</c> — 두 번째로 켠 마디가 넘기고 끝나는지, open(줄) · append(묻고) · new(제목 · 경로) ·
 /// 네트워크 경로 거절</item>
 /// <item>모양 — 서식 막대가 뜨고 누르면 고치는지, 제목 막대가 끌기 · 누르기 · 크기 바꾸기를 맞게 답하는지, 최대화해도 단추가 화면 안인지
 /// (<c>design.png</c>)</item>
 /// <item>설정 — 테마 · 다크 · 글자 크기가 편집기와 제목 막대에 쓰이고 <c>settings.json</c>에 남는지(<c>blocks-dark.png</c> · <c>design-dark.png</c>)</item>
+/// <item>업데이트 — 받아 둔 설치 파일을 끌 때 어떤 명령으로 돌리는지, '지금 설치'만 <c>/relaunch=1</c>을 붙이는지, 켤 때 받아 둔
+/// 폴더를 비우는지. 받기는 지나가지 않는다(github.com 밖으로 가는 길을 확인 실행용으로 열지 않았다)</item>
 /// <item>PDF — 다크에서 내보내도 흰 종이 · 문서 전체(쪽 수), 끝나면 다크로 돌아오는지(<c>output.png</c> · <c>export.pdf</c>, 마지막 화면)</item>
 /// </list>
 /// CI(<c>.github/workflows/windows.yml</c>)가 이것을 돌린다. 처음 다섯 문서는 <c>windows/editor/test/cases.ts</c>와 같은 바이트다.
@@ -124,6 +132,55 @@ internal sealed class SmokeRun(MainWindow window, string directory)
         "끝",
         "");
 
+    /// <summary>표 셋 — 칸 안의 <c>&lt;br&gt;</c>, 작은 표, 글 칸을 넘는 열 열짜리(긴 한국어 낱말 · 긴 주소 · 짧은 칸).</summary>
+    private static readonly string TablesDocument = string.Join("\n",
+        "# 표",
+        "",
+        "| 항목 | 내용 |",
+        "|---|---|",
+        "| 첫째 | 한 줄<br>두 줄 |",
+        "",
+        "| 이름 | 값 |",
+        "|---|---|",
+        "| 하나 | 1 |",
+        "",
+        // 넓은 표는 끝에 — 캐럿을 끝에 두면 화면이 아래로 굴러, `tables.png`에 이 표와 가로 스크롤 막대가 찍힌다.
+        "| 열1 | 열2 | 열3 | 열4 | 열5 | 열6 | 열7 | 열8 | 열9 | 열10 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+        "| 긴글자긴글자긴글자 | https://github.com/ddiiwoong/madi/releases/download/v0.1.5/Madi-0.1.5-windows-x64-setup.exe | 셋 | 넷 | 다섯 | 여섯 | 일곱 | 여덟 | 아홉 | 열 |",
+        "",
+        "끝",
+        "");
+
+    /// <summary>
+    /// 글 안의 수식 — 제목 하나, 글 둘, 목록 · 인용 · 링크 글 하나씩, 표 칸 하나(모두 일곱). 수식이 아닌 것(값 `$20`, 인라인 코드,
+    /// 코드 블록, 링크 주소, `\$`)도 같은 문서에 둔다 — 그려진 수식이 일곱을 넘으면 규칙을 벗어난 것이다.
+    /// </summary>
+    private static readonly string InlineMathDocument = string.Join("\n",
+        "# 식 $E=mc^2$ 이야기",
+        "",
+        "아인슈타인은 $E=mc^2$ 이라 썼고, 오일러는 $e^{i\\pi} + 1 = 0$ 이라 썼다.",
+        "",
+        "- 적분 $\\int_0^1 x\\,dx$",
+        "",
+        "> 인용 안의 $\\alpha + \\beta$",
+        "",
+        "[링크 글의 $\\sqrt{2}$](https://github.com/ddiiwoong/madi/releases/$x$)",
+        "",
+        "| 이름 | 식 |",
+        "|---|---|",
+        "| 피타고라스 | $a^2 + b^2 = c^2$ |",
+        "| 코드 | `$x$`는 코드다 |",
+        "",
+        "값은 $20이고 $30이다. 글자 `$`는 \\$100처럼 쓴다.",
+        "",
+        "```swift",
+        "let 수식 = \"$x^2$\"",
+        "```",
+        "",
+        "끝",
+        "");
+
     /// <summary>160×48 체크무늬 PNG(204바이트).</summary>
     private static readonly byte[] CheckerPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAKAAAAAwCAIAAAAZy+Y5AAAAk0lEQVR42u3aMQ0AMAhFQYxVT21VSjVVQTUwkcAlzG/4txKxb+reWanTL+4bCDAAwAAA6wPW" +
@@ -170,10 +227,15 @@ internal sealed class SmokeRun(MainWindow window, string directory)
 
     public void Note(string message) => notes.Add(message);
 
-    /// <summary>편집기가 3분 안에 끝내지 못하면(뜨지 않음, 답이 없음) 실패로 적고 닫는다.</summary>
+    /// <summary>
+    /// 편집기가 이 시간 안에 끝내지 못하면(뜨지 않음, 답이 없음) 실패로 적고 닫는다.
+    ///
+    /// 전에는 3분이었다. 번역 장면이 진짜 릴리스에서 모델 두 벌(약 130MB)을 받아 wasm으로 두 번 옮기므로 그 안에 끝나지
+    /// 않는다 — 이 문지기는 '멈췄다'를 잡는 **뒷문**이고, 기다리는 시간은 CI의 단계가 따로 잰다(`windows.yml`).
+    /// </summary>
     public void StartWatchdog()
     {
-        watchdog = new DispatcherTimer { Interval = TimeSpan.FromMinutes(3) };
+        watchdog = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
         watchdog.Tick += (_, _) =>
         {
             watchdog.Stop();
@@ -197,6 +259,14 @@ internal sealed class SmokeRun(MainWindow window, string directory)
 
     private static JsonElement Child(JsonElement message, string name) =>
         message.ValueKind == JsonValueKind.Object && message.TryGetProperty(name, out var value) ? value : default;
+
+    /// <summary>글의 배열 — 번역이 받아 둔 방향 목록(`ko-en`)을 이것으로 읽는다.</summary>
+    private static List<string> Strings(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var array)
+        && array.ValueKind == JsonValueKind.Array
+            ? array.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString()!).ToList()
+            : [];
 
     private static Dictionary<string, int> Counts(JsonElement value) =>
         value.ValueKind == JsonValueKind.Object
@@ -307,6 +377,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
 
     private static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
+    /// <summary>한글 음절의 수 — 번역이 실제로 한국어로 왔는지 가린다(같은 글이 그대로 돌아온 것을 '번역했다'로 읽지 않게).</summary>
+    private static int Hangul(string text) => text.Count(ch => ch >= '\uac00' && ch <= '\ud7a3');
+
     public async Task RunAsync(JsonElement ready)
     {
         if (started) return;
@@ -314,6 +387,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
         var ok = true;
         var cases = new List<object>();
         var scenarios = new List<object>();
+        // 설치 파일을 조용히 돌릴 인수 — CI가 result.json에서 읽어 정말 깔아 본다('업데이트' 장면이 채운다).
+        string[] installArguments = [];
+        string[] installArgumentsRelaunch = [];
 
         void Check(string name, bool pass, object? detail = null)
         {
@@ -545,9 +621,17 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Check("보이는 대로 복사 — 마디에 다시 붙이면 서식이 마크다운으로 돌아온다(`**굵은 글자**` · `*기울임*`)",
                 after == before.Insert(text.Length - 1, text[..paragraph]), new { after });
 
-            // 원본 보기 — 쓴 그대로(마크다운 글만, HTML 없이).
+            // 원본 보기 — 쓴 그대로(마크다운 글만, HTML 없이). 글꼴 · 줄 높이는 라이브 프리뷰와 같다.
+            var previewStyle = Child(await Digest(), "firstLineStyle");
             window.Run("toggleSource");
             for (var tries = 0; tries < 30 && !window.State.Source; tries++) await Task.Delay(100);
+            await Task.Delay(300);
+            var sourceStyle = Child(await Digest(), "firstLineStyle");
+            static bool Pretendard(string? font) => font?.TrimStart().TrimStart('"').StartsWith("Pretendard", StringComparison.Ordinal) == true;
+            Check("원본 보기 — 본문은 라이브 프리뷰와 같은 글꼴(Pretendard) · 같은 줄 높이",
+                Pretendard(Field(previewStyle, "font")) && Pretendard(Field(sourceStyle, "font"))
+                && Math.Abs(Real(previewStyle, "height") - Real(sourceStyle, "height")) < 0.5,
+                new { preview = previewStyle.ToString(), source = sourceStyle.ToString() });
             Clipboard.SetText("복사 전");
             window.Post(new { type = "smoke", action = "select", from = 0, to = paragraph });
             window.Post(new { type = "smoke", action = "focus" });
@@ -567,6 +651,338 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Check("보이는 대로 복사 — 원본 보기에서는 마크다운 글 그대로, HTML은 두지 않는다",
                 sourceShown && sourcePlain?.Replace("\r\n", "\n") == text[..paragraph] && sourceHtml is null,
                 new { sourceShown, sourcePlain, sourceHtml });
+        });
+
+        // 2^13/16. 그림 넣기 · Tab 들여쓰기 — 진짜 Windows 클립보드에 그림(CF_DIB)을 두고 진짜 Ctrl+V를 보내 문서 옆 `.assets`에 PNG가
+        //     생기고 그림 줄이 들어가고 그림이 그려지는지. 저장하지 않은 문서는 임시 폴더에 두었다가 처음 저장할 때 문서 옆으로 옮겨
+        //     붙는지. 끌어놓기는 같은 길(`dropPaths` — 진짜 OLE 끌기는 자동으로 만들 수 없다). 끝으로 진짜 Tab · Shift+Tab 키.
+        await Scenario("그림 · Tab", async () =>
+        {
+            var folder = Path.Combine(directory, "images");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, "노트.md");
+            await File.WriteAllBytesAsync(path, Utf8("앞 글\n"));
+            await window.LoadFileAsync(path);
+
+            async Task<string> Text()
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "digest" });
+                return Field(await WaitFor("digest"), "text") ?? "";
+            }
+            async Task<string> TextAfterChange(string before, double seconds = 10)
+            {
+                var text = before;
+                for (var tries = 0; tries < seconds * 10 && text == before; tries++)
+                {
+                    await Task.Delay(100);
+                    text = await Text();
+                }
+                return text;
+            }
+            // 진짜 Ctrl+V — 창이 앞에 오지 못해도(CI) 페이지는 초점이 있다고 여기게. 붙여넣기 명령은 초점 있는 편집 칸에만 간다.
+            static async Task PressCtrlV(MainWindow target)
+            {
+                target.Activate();
+                await target.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}");
+                target.Post(new { type = "smoke", action = "focus" });
+                await Task.Delay(300);
+                string Key(string kind) => JsonSerializer.Serialize(kind == "keyDown"
+                    ? new { type = kind, modifiers = 2, key = "v", code = "KeyV", windowsVirtualKeyCode = 86, commands = new[] { "Paste" } }
+                    : (object)new { type = kind, modifiers = 2, key = "v", code = "KeyV", windowsVirtualKeyCode = 86 });
+                await target.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyDown"));
+                await target.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", Key("keyUp"));
+            }
+            // 화면 캡처처럼 그림만(CF_DIB) — 글은 두지 않는다. 그림판 · 캡처 도구가 두는 꼴이다.
+            void PutImageOnClipboard()
+            {
+                var frame = BitmapFrame.Create(new MemoryStream(CheckerPng));
+                var data = new DataObject();
+                data.SetData(DataFormats.Bitmap, frame);
+                Clipboard.SetDataObject(data, true);
+            }
+
+            var start = await Text();
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            PutImageOnClipboard();
+            await PressCtrlV(window);
+            var pasted = await TextAfterChange(start, seconds: 20);
+            var assets = Path.Combine(folder, "노트.assets");
+            var written = Directory.Exists(assets) ? Directory.GetFiles(assets) : [];
+            var shown = await DigestUntil(message => Counts(Child(Child(message, "blocks"), "kinds")).GetValueOrDefault("image") == 1,
+                                          seconds: 15);
+            Check("그림 붙여넣기 — 진짜 클립보드(CF_DIB)에서 Ctrl+V로 `노트.assets`에 PNG가 생기고 그림 줄이 들어가고 그려진다",
+                pasted.StartsWith("앞 글\n\n![image-", StringComparison.Ordinal)
+                && pasted.Contains("](노트.assets/image-", StringComparison.Ordinal)
+                && written.Length == 1 && Path.GetExtension(written.ElementAtOrDefault(0) ?? "") == ".png"
+                && Counts(Child(Child(shown, "blocks"), "kinds")).GetValueOrDefault("image") == 1,
+                new { pasted, written = written.Select(file => Path.GetFileName(file)), blocks = Counts(Child(Child(shown, "blocks"), "kinds")) });
+            // 캐럿이 그림 줄에 있으면 그 줄은 원문으로 보인다 — 넣자마자 그림이 보이려면 다음 줄에 있어야 한다.
+            var imageAt = pasted.IndexOf("![image-", StringComparison.Ordinal);
+            var imageLine = imageAt < 0 ? -1 : pasted[..imageAt].Count(character => character == '\n') + 1;
+            Check("그림 붙여넣기 — 캐럿은 그림 다음 줄(넣자마자 그림이 보인다)",
+                Number(shown, "caretLine") == imageLine + 1, new { caretLine = Number(shown, "caretLine"), imageLine });
+
+            // 글이 함께 있는 대지(웹 페이지 복사)는 글이다 — 그림을 넣지 않는다.
+            var beforeText = await Text();
+            var imagesBefore = beforeText.Split("![image-").Length;
+            var withText = new DataObject();
+            withText.SetData(DataFormats.Bitmap, BitmapFrame.Create(new MemoryStream(CheckerPng)));
+            withText.SetData(DataFormats.UnicodeText, "설명 글");
+            withText.SetData(DataFormats.Html, ClipboardHtml("<p>설명 글</p>"));
+            Clipboard.SetDataObject(withText, true);
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            await PressCtrlV(window);
+            var textPasted = await TextAfterChange(beforeText, seconds: 10);
+            Check("그림 붙여넣기 — 글이 함께 있으면 글을 붙인다(Word · 웹 페이지 복사 — 그림을 넣지 않는다)",
+                textPasted.Contains("설명 글", StringComparison.Ordinal)
+                && textPasted.Split("![image-").Length == imagesBefore
+                && Directory.GetFiles(assets).Length == 1,
+                new { textPasted, written = Directory.GetFiles(assets).Length });
+
+            // 끌어놓기 — 문서 폴더 밖의 그림은 assets로 복사하고, 안의 그림은 그 자리를 가리킨다.
+            var outside = Path.Combine(directory, "밖에 있는 사진.png");
+            await File.WriteAllBytesAsync(outside, CheckerPng);
+            var inside = Path.Combine(folder, "그림", "안에 있는 사진.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(inside)!);
+            await File.WriteAllBytesAsync(inside, CheckerPng);
+            var beforeDrop = await Text();
+            window.Post(new { type = "smoke", action = "dropPaths", at = 0, paths = new[] { outside, inside } });
+            var dropped = await TextAfterChange(beforeDrop, seconds: 15);
+            // 한글은 인코딩하지 않는다 — 링크를 깨뜨리는 공백만(`ImageAttachment.EncodedPath`).
+            Check("끌어놓기 — 밖의 그림은 assets로 복사하고 안의 그림은 그 자리를 가리킨다(놓은 자리에)",
+                dropped.StartsWith("![밖에 있는 사진](노트.assets/밖에%20있는%20사진.png)\n\n![안에 있는 사진](그림/안에%20있는%20사진.png)\n\n",
+                                   StringComparison.Ordinal)
+                && File.Exists(Path.Combine(assets, "밖에 있는 사진.png")),
+                new { dropped = dropped[..Math.Min(dropped.Length, 180)] });
+
+            // 저장하지 않은 문서 — 붙이면 임시 폴더(절대 경로), 처음 저장하면 문서 옆으로 복사하고 링크를 상대 경로로.
+            var staging = ImageImport.StagingFolder;
+            MainWindow.Observer = (from, message) =>
+            {
+                if (from != window) others.Writer.TryWrite((from, message));
+            };
+            var openBefore = MainWindow.OpenWindows.ToList();
+            window.Run("new");
+            var fresh = await Until(() => MainWindow.OpenWindows.Except(openBefore).FirstOrDefault(), 20);
+            if (fresh is null)
+            {
+                MainWindow.Observer = null;
+                Check("저장하지 않은 문서 — 새 창이 열린다", false, "새 창이 열리지 않았다");
+                return;
+            }
+            try
+            {
+                await WaitForOther(fresh, "state", seconds: 20);
+                PutImageOnClipboard();
+                await PressCtrlV(fresh);
+                var stagedText = "";
+                for (var tries = 0; tries < 100; tries++)
+                {
+                    DrainOthers();
+                    fresh.Post(new { type = "smoke", action = "digest" });
+                    stagedText = Field(await WaitForOther(fresh, "digest", seconds: 20), "text") ?? "";
+                    if (stagedText.Contains("![image-", StringComparison.Ordinal)) break;
+                    await Task.Delay(200);
+                }
+                Check("저장하지 않은 문서 — 붙여 넣은 그림은 임시 폴더에 두고 절대 경로로 적는다(저장하기 전에도 보인다)",
+                    stagedText.Contains("![image-", StringComparison.Ordinal)
+                    && stagedText.Contains(ImageAttachment.EncodedPath(staging), StringComparison.Ordinal),
+                    new { stagedText, staging });
+
+                var savedPath = Path.Combine(folder, "새 노트.md");
+                var newAssets = Path.Combine(folder, "새 노트.assets");
+                MainWindow.SaveAsPathOverride = savedPath;
+                fresh.Run("save");
+                // 링크를 고친 뒤 자동 저장이 파일에 쓴다 — 파일의 글로 본다.
+                var fileText = "";
+                for (var tries = 0; tries < 150; tries++)
+                {
+                    if (File.Exists(savedPath)) fileText = await File.ReadAllTextAsync(savedPath);
+                    if (fileText.Contains("](새%20노트.assets/", StringComparison.Ordinal)) break;
+                    await Task.Delay(200);
+                }
+                var copied = Directory.Exists(newAssets) ? Directory.GetFiles(newAssets) : [];
+                Check("처음 저장 — 잠시 둔 그림을 문서 옆으로 복사하고 링크를 상대 경로로 고친다(임시 폴더의 그림은 남는다)",
+                    fileText.Contains("](새%20노트.assets/image-", StringComparison.Ordinal) && copied.Length == 1
+                    && Directory.GetFiles(staging, "image-*.png").Length >= 1,
+                    new { fileText, copied = copied.Select(file => Path.GetFileName(file)), staged = Directory.GetFiles(staging).Length });
+            }
+            finally
+            {
+                MainWindow.SaveAsPathOverride = null;
+                MainWindow.Observer = null;
+                foreach (var extra in MainWindow.OpenWindows.Where(other => other != window).ToList()) extra.Close();
+                DrainOthers();
+            }
+
+            // Tab · Shift+Tab — 진짜 키. 목록 줄은 들여쓰고, 목록이 아닌 줄은 탭 글자(초점이 편집기에 남아 있다는 증거다).
+            var listPath = Path.Combine(folder, "목록.md");
+            await File.WriteAllBytesAsync(listPath, Utf8("- 위\n- 아래\n\n문단\n"));
+            await window.LoadFileAsync(listPath);
+            window.Activate();
+            await window.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}");
+            window.Post(new { type = "smoke", action = "focus" });
+            await Task.Delay(300);
+            async Task PressTab(bool shift)
+            {
+                var modifiers = shift ? 8 : 0;
+                foreach (var kind in new[] { "rawKeyDown", "keyUp" })
+                {
+                    await window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", JsonSerializer.Serialize(new
+                    {
+                        type = kind, modifiers, key = "Tab", code = "Tab", windowsVirtualKeyCode = 9,
+                    }));
+                }
+            }
+            window.Post(new { type = "smoke", action = "caret", at = "- 위\n- 아래".Length });
+            var beforeTab = await Text();
+            await PressTab(shift: false);
+            var indented = await TextAfterChange(beforeTab);
+            await PressTab(shift: true);
+            var outdented = await TextAfterChange(indented);
+            await PressTab(shift: true);
+            await Task.Delay(500);
+            var again = await Text();
+            Check("Tab — 진짜 Tab 키로 목록 항목을 위 항목의 하위로, Shift+Tab으로 되돌리고, 맨 앞 항목에서는 아무것도 하지 않는다",
+                indented == "- 위\n  - 아래\n\n문단\n" && outdented == "- 위\n- 아래\n\n문단\n" && again == outdented,
+                new { indented, outdented, again });
+
+            window.Post(new { type = "smoke", action = "caret", at = "- 위\n- 아래\n\n문단".Length });
+            var beforePlain = await Text();
+            await PressTab(shift: false);
+            var tabbed = await TextAfterChange(beforePlain);
+            Check("Tab — 목록이 아닌 줄에서는 탭 글자를 넣는다(초점이 편집기 밖으로 나가지 않는다)",
+                tabbed == "- 위\n- 아래\n\n문단\t\n", tabbed);
+            await Capture("images.png");
+        });
+
+        // 2⅞. 링크 알아보기 — 진짜 마우스를 링크 위에 올리면 링크(밑줄이 진해진다), Ctrl을 누르고 올리면 손 모양. 말풍선(title)은 없다(사용자 —
+        //     "말풍선까지는 필요없는데"). 글 속의 맨 주소도 링크다. 누르지는 않는다(기본 브라우저가 뜬다).
+        await Scenario("링크 알아보기", async () =>
+        {
+            var path = Path.Combine(directory, "links-hover.md");
+            const string text = "앞 [마디](https://example.com/madi) 와 https://example.org/x 끝\n\n마지막 줄\n";
+            await File.WriteAllBytesAsync(path, Utf8(text));
+            await window.LoadFileAsync(path);
+            window.Activate();
+            window.Post(new { type = "smoke", action = "caret", at = text.Length - 1 });
+            await Task.Delay(300);
+            Task Move(double x, double y, int modifiers) =>
+                window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                {
+                    type = "mouseMoved", x, y, buttons = 0, modifiers,
+                }));
+            async Task<(JsonElement Plain, JsonElement Ctrl)> Hover(string word)
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "charBox", text = word, index = 1 });
+                var box = await WaitFor("box");
+                var (x, y) = (Real(box, "x"), Real(box, "y"));
+                await Move(x, y, 0);
+                await Task.Delay(150);
+                Drain();
+                window.Post(new { type = "smoke", action = "pointAt", x, y });
+                var plain = await WaitFor("point");
+                await Move(x + 1, y, 2); // Ctrl
+                await Task.Delay(150);
+                Drain();
+                window.Post(new { type = "smoke", action = "pointAt", x = x + 1, y });
+                var ctrl = await WaitFor("point");
+                await Move(x, y, 0);
+                return (plain, ctrl);
+            }
+            var (linkPlain, linkCtrl) = await Hover("마디");
+            var (barePlain, bareCtrl) = await Hover("example.org");
+            var (textPlain, textCtrl) = await Hover("마지막");
+            static bool Shows(JsonElement point) => Flag(point, "link") && Field(point, "title") is null;
+            Check("링크 알아보기 — 링크 · 글 속의 맨 주소는 링크(말풍선 없이), Ctrl을 누르면 손 모양, 그냥은 글자 커서",
+                Shows(linkPlain) && Field(linkPlain, "cursor") != "pointer"
+                && Shows(linkCtrl) && Field(linkCtrl, "cursor") == "pointer" && Flag(linkCtrl, "ctrl")
+                && Shows(barePlain) && Field(bareCtrl, "cursor") == "pointer"
+                && !Flag(textPlain, "link") && Field(textCtrl, "cursor") != "pointer",
+                new { linkPlain, linkCtrl, barePlain, bareCtrl, textPlain, textCtrl });
+        });
+
+        // 2¹⁵/₁₆. 각주 — 참조 `[^1]`은 괄호가 접히고 라벨이 작은 위첨자로, 정의 줄은 `[^`와 `]: `가 접히고 라벨이 위첨자 머리로(macOS판과 같다).
+        //     진짜 Ctrl+클릭으로 오간다: 참조에서 정의의 글 앞으로, 정의의 라벨에서 첫 참조 뒤로. 브라우저는 열리지 않는다(문서 안에서 움직인다).
+        await Scenario("각주", async () =>
+        {
+            var path = Path.Combine(directory, "footnotes.md");
+            const string text = "첫 문단[^1]이다.\n\n둘째 문단[^note]과 정의 없는[^없음] 참조.\n\n[^1]: 각주 글\n[^note]: 두 번째 각주\n";
+            var original = Utf8(text);
+            await File.WriteAllBytesAsync(path, original);
+            await window.LoadFileAsync(path);
+            window.Activate();
+            await window.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}");
+            window.Post(new { type = "smoke", action = "focus" });
+            async Task<JsonElement> Digest()
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "digest" });
+                return await WaitFor("digest");
+            }
+            Task Mouse(string kind, double x, double y, int buttons, int modifiers) =>
+                window.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                {
+                    type = kind, x, y, button = "left", buttons, clickCount = 1, modifiers,
+                }));
+            // 라벨 글자의 화면 자리 — 접힌 `[^` 사이에 있어도 그려진 자리를 받는다.
+            async Task<(double X, double Y)> Label(string around)
+            {
+                Drain();
+                window.Post(new { type = "smoke", action = "charBox", text = around, index = 2 });
+                var box = await WaitFor("box");
+                if (!Flag(box, "found")) throw new InvalidOperationException($"'{around}'의 라벨을 찾지 못했다");
+                return (Real(box, "x"), Real(box, "y"));
+            }
+            async Task<int> CtrlClick(string around)
+            {
+                var (x, y) = await Label(around);
+                await Mouse("mousePressed", x, y, 1, 2); // 2 = Ctrl
+                await Task.Delay(60);
+                await Mouse("mouseReleased", x, y, 0, 2);
+                await Task.Delay(300);
+                return Number(Child(await Digest(), "selection"), "from");
+            }
+
+            window.Post(new { type = "smoke", action = "caret", at = text.Length - 1 }); // 마지막 정의 줄 — 위의 줄들은 꾸민 모습
+            await Task.Delay(300);
+            var shown = await Digest();
+            var footnotes = Child(shown, "footnotes").ValueKind == JsonValueKind.Array
+                ? Child(shown, "footnotes").EnumerateArray().ToList() : [];
+            // 네 자리: 참조 둘(`1` · `note`)과 정의 둘(`1` · `note` — 캐럿이 있는 정의 줄도 라벨은 위첨자다). 정의 없는 `없음`은 없다.
+            Check("각주 — 참조와 정의의 라벨이 작은 위첨자(올려 그린다), 괄호는 접힌다",
+                footnotes.Select(label => Field(label, "text")).SequenceEqual(new string?[] { "1", "note", "1", "note" })
+                && footnotes.Select(label => Field(label, "role")).SequenceEqual(
+                    new string?[] { "reference", "reference", "definition", "definition" })
+                && footnotes.All(label => Field(label, "verticalAlign") != "baseline" && Field(label, "fontSize") is { } size
+                    && double.Parse(size.Replace("px", ""), CultureInfo.InvariantCulture) < 15)
+                && Field(shown, "firstLine") == "첫 문단1이다.",
+                new
+                {
+                    footnotes = footnotes.Select(label => new
+                    {
+                        text = Field(label, "text"), role = Field(label, "role"),
+                        size = Field(label, "fontSize"), align = Field(label, "verticalAlign"),
+                    }),
+                    firstLine = Field(shown, "firstLine"),
+                });
+            // 정의가 없는 `[^없음]`은 각주가 아니다 — 쓴 그대로 보인다(참조 링크와 같은 약속).
+            Check("각주 — 정의 없는 참조는 위첨자가 아니라 쓴 그대로",
+                footnotes.All(label => Field(label, "text") != "없음"),
+                footnotes.Select(label => Field(label, "text")));
+
+            var toDefinition = await CtrlClick("[^1]이다");
+            var toReference = await CtrlClick("[^1]: ");
+            Check("각주 — Ctrl+클릭으로 오간다(참조 → 정의의 글 앞, 정의 → 첫 참조 뒤)",
+                toDefinition == text.IndexOf("각주 글", StringComparison.Ordinal)
+                && toReference == text.IndexOf("[^1]", StringComparison.Ordinal) + "[^1]".Length,
+                new { toDefinition, toReference, definition = text.IndexOf("각주 글", StringComparison.Ordinal) });
+
+            await Capture("footnotes.png");
+            var untouched = await File.ReadAllBytesAsync(path);
+            Check("각주 — 오가도 파일은 그대로", untouched.AsSpan().SequenceEqual(original), new { bytes = untouched.Length });
         });
 
         // 3. 로그 — 따라 보기, 끝에 붙는 줄, 둘로 나눠 쓴 한 글자
@@ -592,6 +1008,10 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 Field(half, "change") == "append" && Field(rest, "change") == "append"
                 && Field(digest, "sha256") == Sha(onDisk) && (Field(digest, "text") ?? "").EndsWith("a한\n", StringComparison.Ordinal),
                 new { half, rest, digest });
+            // 글 파일(로그)의 원본 보기는 고정폭 그대로 — 마크다운의 원본 보기만 본문 글꼴이다.
+            var logFont = Field(Child(digest, "firstLineStyle"), "font") ?? "";
+            Check("로그 — 글 파일의 원본 보기는 고정폭(IBM Plex Mono)", logFont.TrimStart().TrimStart('"').StartsWith("IBM Plex Mono", StringComparison.Ordinal),
+                logFont);
         });
 
         // 4. 부딪침 — 고친 것이 있는데 바깥에서 바뀌면 섞지 않는다. 자동 저장도 멈춘다.
@@ -660,6 +1080,82 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 && Field(Child(hovered, "codeCopy"), "language") == "swift"
                 && clipboard == expectedCode && Field(pressed, "label") == "복사됨" && Field(pressed, "via") == "host",
                 new { hovered = Child(hovered, "codeCopy"), pressed, clipboard });
+        });
+
+        // 5½. 표 — 열이 많아도 한국어가 음절마다 꺾이지 않는다(머리 칸 한 줄), 넘치는 표만 가로로 굴리고 글 칸은 창 폭 그대로, 칸 안의
+        // `<br>`은 줄바꿈(사용자 — "윈도우에서 표를 볼때 깨진다"). 전에는 열 열짜리 표의 열이 47px까지 좁아져 `열10`이 `열 / 1 / 0`으로 섰다. '블록' 앞에 둔다 — '모양'은 '블록'이 연
+        // 문서가 창에 있다고 본다(뒤에 두었더니 굵게를 다른 문서에 눌렀다).
+        await Scenario("표", async () =>
+        {
+            var path = Path.Combine(directory, "tables.md");
+            await File.WriteAllBytesAsync(path, Utf8(TablesDocument));
+            await window.LoadFileAsync(path);
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            var digest = await DigestUntil(message =>
+            {
+                var tables = Child(Child(message, "tables"), "tables");
+                return tables.ValueKind == JsonValueKind.Array && tables.GetArrayLength() == 3
+                    && tables.EnumerateArray().All(table => Number(table, "floors") == Number(table, "columns"));
+            });
+            var report = Child(digest, "tables");
+            var tables = Child(report, "tables").ValueKind == JsonValueKind.Array ? Child(report, "tables").EnumerateArray().ToList() : [];
+            Check("표 — 열 열짜리 표도 머리 칸이 한 줄(음절마다 꺾이지 않는다), 넘치는 표는 가로로 굴리고 글 칸은 창 폭 그대로",
+                tables.Count == 3 && Number(tables[2], "headerLines") == 1 && Flag(tables[2], "scrolls") && Flag(report, "editorFits"),
+                report);
+            Check("표 — 글 칸에 드는 표는 굴리지 않는다, 칸 안의 <br>은 줄바꿈",
+                tables.Count == 3 && !Flag(tables[0], "scrolls") && !Flag(tables[1], "scrolls") && Number(tables[0], "breaks") == 1,
+                report);
+            await Capture("tables.png");
+        });
+
+        // 5¾. 인라인 수식 — 글 · 제목 · 목록 · 인용 · 링크 글 · 표 칸 안의 `$…$`를 KaTeX 인라인 모드로 그린다(일곱). 값(`$20`) ·
+        // 인라인 코드 · 코드 블록 · 링크 주소는 수식이 아니다. 캐럿이 닿은 줄은 원문(다른 인라인 표식과 같다).
+        await Scenario("인라인 수식", async () =>
+        {
+            List<JsonElement> Spans(JsonElement message)
+            {
+                var found = Child(Child(message, "inlineMath"), "spans");
+                return found.ValueKind == JsonValueKind.Array ? found.EnumerateArray().ToList() : [];
+            }
+
+            var path = Path.Combine(directory, "inlinemath.md");
+            await File.WriteAllBytesAsync(path, Utf8(InlineMathDocument));
+            await window.LoadFileAsync(path);
+            window.Post(new { type = "smoke", action = "caret", at = 1_000_000 });
+            var digest = await DigestUntil(
+                message => Spans(message) is { Count: >= 7 } found && found.All(span => Field(span, "state") != "pending"),
+                seconds: 20);
+            var report = Child(digest, "inlineMath");
+            var spans = Spans(digest);
+            Check("인라인 수식 — 글 · 제목 · 목록 · 인용 · 링크 글 · 표 칸의 `$…$` 일곱을 KaTeX로 그린다(값 · 코드 · 링크 주소는 아니다)",
+                spans.Count == 7 && spans.All(span => Field(span, "state") == "ready" && Flag(span, "katex")), report);
+            Check("인라인 수식 — 인라인 모드다(글줄을 깨지 않는다), 글자 크기는 둘레와 같고 글줄 안에 앉는다",
+                spans.Count == 7 && spans.All(span => Number(span, "display") == 0 && Flag(span, "sameSize") && Flag(span, "onLine")),
+                report);
+            Check("인라인 수식 — 표 칸 안에도 그린다", spans.Count(span => Field(span, "around") == "td") == 1, report);
+            await Capture("inlinemath.png");
+
+            // 캐럿이 닿은 줄은 원문 — 제목 줄(1)로 캐럿을 보내면 그 줄의 수식 하나가 원문이 된다.
+            window.Post(new { type = "smoke", action = "caret", at = 3 });
+            var revealed = await DigestUntil(message => Spans(message).Count == 6, seconds: 10);
+            Check("인라인 수식 — 캐럿이 닿은 줄은 원문 그대로(다른 인라인 표식과 같다)",
+                Spans(revealed).Count == 6 && Number(revealed, "caretLine") == 1,
+                new { spans = Spans(revealed).Count, caretLine = Number(revealed, "caretLine") });
+
+            // 그리기만 했다 — 파일 바이트는 그대로.
+            var after = await File.ReadAllBytesAsync(path);
+            Check("인라인 수식 — 저장 바이트는 그대로", after.AsSpan().SequenceEqual(Utf8(InlineMathDocument)), after.Length);
+
+            // 이 문서는 창보다 길다 — 끝으로 내려가 다른 문서를 열면 맨 위가 보여야 한다. 전에는 굴린 자리가 그대로 남아 새 문서의
+            // 가운데가 보였고(`setState`는 DOM의 scrollTop을 건드리지 않는다), 다음 장면의 앞머리 카드가 화면 밖이라 그려지지 않았다.
+            window.Post(new { type = "smoke", action = "scrollEnd" });
+            var scrolled = await DigestUntil(message => Number(message, "scrollTop") > 0, seconds: 10);
+            Check("인라인 수식 — 수식이 많은 이 문서는 창보다 길다(다음 검사의 전제)", Number(scrolled, "scrollTop") > 0, Number(scrolled, "scrollTop"));
+            await window.LoadFileAsync(Path.Combine(directory, "tables.md"));
+            var reopened = await DigestUntil(message => Number(message, "scrollTop") == 0, seconds: 10);
+            Check("문서를 열면 맨 위에서 — 전에 굴린 자리가 남지 않는다",
+                Number(reopened, "scrollTop") == 0,
+                new { before = Number(scrolled, "scrollTop"), after = Number(reopened, "scrollTop") });
         });
 
         // 6. 블록 그림 — 앞머리 · 표 · 다이어그램 · 수식 둘 · 그림, 할 일 상자를 누르면 파일의 글자 하나가 바뀐다
@@ -1075,7 +1571,256 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             WindowFrame.Capture(window, Path.Combine(directory, "design-dark.png"));
         });
 
-        // 10. PDF — 다크에서 내보내도 흰 종이 · 문서 전체. 끝나면 다크로 돌아온다. 마지막 화면.
+        // 10. 업데이트 — 받아 둔 것을 끌 때 깐다. 받기는 지나가지 않는다(github.com 밖으로 나가는 길을 확인 실행용으로 열지
+        // 않는다 — 허용 목록은 실제 앱과 똑같다). 설치 프로그램을 돌리는 자리만 갈아 끼워(`Updates.LaunchOverride`) 어떤
+        // 명령이 나가는지 본다. CI(.github/workflows/windows.yml)가 아래 `installArguments`를 그대로 써서 정말 깔아 본다.
+        await Scenario("업데이트", async () =>
+        {
+            var updates = Path.Combine(directory, "updates");
+            Directory.CreateDirectory(updates);
+            var installer = Path.Combine(updates, ReleaseFeed.InstallerName("v9.9.9"));
+            await File.WriteAllBytesAsync(installer, Utf8("설치 파일인 척하는 바이트\n"));
+            var old = Path.Combine(updates, ReleaseFeed.InstallerName("v9.9.8"));
+            await File.WriteAllBytesAsync(old, Utf8("지난번에 받다 만 것\n"));
+            var version = ReleaseVersion.Parse("9.9.9")!;
+
+            // 받기가 지나갈 수 있는 곳은 확인 실행에서도 그대로다 — 가짜 피드로 가는 길을 열지 않았다.
+            Check("업데이트 — 받기는 github.com과 GitHub가 넘기는 두 곳만 지난다(확인 실행도 같다)",
+                UpdateDownload.IsAllowedHop(new Uri("https://github.com/ddiiwoong/madi/releases/download/v9.9.9/x.exe"))
+                && UpdateDownload.IsAllowedHop(new Uri("https://release-assets.githubusercontent.com/x"))
+                && !UpdateDownload.IsAllowedHop(new Uri("https://evil.example/x.exe"))
+                && !UpdateDownload.IsAllowedHop(new Uri("http://github.com/x.exe")),
+                UpdateDownload.AllowedHosts);
+
+            ProcessStartInfo? launched = null;
+            Updates.LaunchOverride = info =>
+            {
+                launched = info;
+                return true;
+            };
+            try
+            {
+                // (가) 저절로 받아 둔 것 — 끌 때 조용히 깔고 다시 켜지 않는다.
+                MainWindow.Store.SetHostText("installedUpdate", null);
+                Updates.SetPendingForTesting(new PreparedUpdate(version, "v9.9.9", installer));
+                Updates.InstallOnExit();
+                var quiet = launched;
+                Check("업데이트 — 끌 때 받아 둔 설치 파일을 조용히 돌린다(다시 켜지 않는다)",
+                    quiet?.FileName == installer
+                    && quiet.ArgumentList.SequenceEqual(UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: false))
+                    && MainWindow.Store.HostText("installedUpdate") == "9.9.9"
+                    && Updates.Pending is null,
+                    new { quiet?.FileName, arguments = quiet?.ArgumentList, notice = MainWindow.Store.HostText("installedUpdate") });
+
+                // (나) '지금 설치'를 누른 지 5분 안 — 설치가 끝나면 마디를 다시 켠다. 그때는 알릴 것을 적지 않는다(켜진 판이 보인다).
+                MainWindow.Store.SetHostText("installedUpdate", null);
+                launched = null;
+                Updates.SetPendingForTesting(new PreparedUpdate(version, "v9.9.9", installer) { RequestedAt = DateTimeOffset.UtcNow });
+                Updates.InstallOnExit();
+                var now = launched;
+                Check("업데이트 — '지금 설치'는 /relaunch=1을 붙인다(Madi.iss의 [Run]이 이때만 켠다)",
+                    now?.ArgumentList.Contains(UpdateInstall.RelaunchParameter) == true
+                    && now.ArgumentList.SequenceEqual(UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: true))
+                    && MainWindow.Store.HostText("installedUpdate") is null,
+                    new { arguments = now?.ArgumentList, notice = MainWindow.Store.HostText("installedUpdate") });
+
+                // (다) 받아 둔 것이 없으면 아무것도 돌리지 않는다.
+                launched = null;
+                Updates.InstallOnExit();
+                Check("업데이트 — 받아 둔 것이 없으면 아무것도 돌리지 않는다", launched is null, launched?.FileName);
+            }
+            finally
+            {
+                Updates.LaunchOverride = null;
+                Updates.SetPendingForTesting(null);
+                MainWindow.Store.SetHostText("installedUpdate", null);
+            }
+
+            // (라) 켤 때 비운다 — 체크섬을 다시 견줄 수 없는 파일은 돌리지 않는다. 기록은 남긴다.
+            await File.WriteAllTextAsync(UpdateInstall.LogPath(updates), "기록\n");
+            UpdateInstall.Sweep(updates);
+            Check("업데이트 — 켤 때 받아 둔 폴더를 비운다(기록만 남는다)",
+                Directory.GetFiles(updates).Select(path => Path.GetFileName(path)!).SequenceEqual(new[] { "install.log" }),
+                Directory.GetFiles(updates).Select(path => Path.GetFileName(path)!));
+
+            // CI가 쓴다 — 앱이 쓰는 그 인수 그대로 설치 파일을 돌려 본다(/LOG=은 CI가 제 자리로 바꾼다).
+            installArguments = UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: false);
+            installArgumentsRelaunch = UpdateInstall.Arguments(UpdateInstall.LogPath(updates), relaunch: true);
+        });
+
+        // 10½. 번역 — **진짜 릴리스에서 앱의 받기 길로 모델을 받아** 이 PC 안에서 옮긴다(Bergamot wasm, `editor/translate.ts`).
+        //      가짜 번역기로 가릴 수 없는 것을 여기서 가린다: 받기 길이 실제로 통하는가, 받아 둔 폴더를 편집기가 읽을 수 있는가
+        //      (`WebResourceRequested` 길이 정말 걸리는가 — 이 Mac에는 WebView2가 없어 CI만 잴 수 있다), wasm이 WebView2에서
+        //      도는가, 그리고 옮긴 글이 **마크업을 그대로 지키는가**.
+        await Scenario("번역", async () =>
+        {
+            var source = string.Join("\n", [
+                "# 마디",
+                "",
+                "**굵게**와 `인라인 코드`, [문서 링크](https://example.com/guide)가 든 문단입니다.",
+                "",
+                "- 목록 항목 하나",
+                "- 목록 항목 둘",
+                "",
+                "| 이름 | 뜻 |",
+                "| --- | --- |",
+                "| 마디 | 토막이나 이음매 |",
+                "",
+                "```swift",
+                "let code = \"번역되지 않는다\"",
+                "```",
+                "",
+                "수식 $x^2 + y^2$ 도 그대로 남습니다.",
+                "",
+            ]);
+            var path = Path.Combine(directory, "translate.md");
+            await File.WriteAllBytesAsync(path, Utf8(source));
+            await window.LoadFileAsync(path);
+
+            // 아직 받은 모델이 없다 — 명령은 있고, 누르면 받을지 묻는다(확인 실행에서는 묻지 않고 받는다).
+            var before = await Digest();
+            var readyBefore = Strings(Child(before, "translation"), "ready");
+            Check("번역 — 모델을 받기 전에는 받아 둔 방향이 없다", readyBefore.Count == 0, readyBefore);
+
+            // 1) 문서 전체 — 새 창으로. 받기(약 66MB)와 wasm 싣기와 번역이 모두 이 한 번에 든다.
+            var windowsBefore = MainWindow.OpenWindows.ToList();
+            var started = Stopwatch.StartNew();
+            MainWindow.Observer = (from, message) =>
+            {
+                if (from != window) others.Writer.TryWrite((from, message));
+            };
+            MainWindow? translated = null;
+            JsonElement result = default;
+            var notesBefore = MainWindow.SmokeNotes.Count;
+            try
+            {
+                DrainOthers();
+                window.Run("translate");
+                // 새 창을 기다리되, **알림이 뜨면 바로 멈춘다** — 번역이 실패했으면 그 까닭이 알림에 있고, 그것 없이
+                // 10분을 기다리면 무엇이 잘못됐는지 어디에도 남지 않는다.
+                var deadline = DateTime.UtcNow.AddMinutes(10);
+                while (DateTime.UtcNow < deadline)
+                {
+                    translated = MainWindow.OpenWindows.Except(windowsBefore).FirstOrDefault();
+                    if (translated is not null || MainWindow.SmokeNotes.Count > notesBefore) break;
+                    await Task.Delay(300);
+                }
+                if (translated is not null)
+                {
+                    await WaitForOther(translated, "state", message => Flag(message, "dirty"), seconds: 120);
+                    translated.Post(new { type = "smoke", action = "digest" });
+                    result = await WaitForOther(translated, "digest", seconds: 60);
+                }
+            }
+            finally
+            {
+                MainWindow.Observer = null;
+            }
+            var elapsed = started.Elapsed;
+            if (translated is null)
+            {
+                Check("번역 — 문서 전체를 옮겨 새 창으로", false, new
+                {
+                    seconds = Math.Round(elapsed.TotalSeconds, 1),
+                    notes = MainWindow.SmokeNotes.Skip(notesBefore).ToList(),
+                    // 모델 길로 무엇을 주었는가 — 비어 있으면 가로채기가 걸리지 않았다는 뜻이다.
+                    route = MainWindow.ReadTranslationRouteLog(),
+                });
+                return;
+            }
+            var text = translated is null ? "" : Field(result, "text") ?? "";
+            notes.Add($"번역 ko→en: 받기+싣기+번역 {elapsed.TotalSeconds:F1}초, 원문 {source.Length}자 → {text.Length}자");
+
+            // 모델이 그 자리에 있고, 앱에 적어 둔 크기와 같다.
+            var koen = TranslationModels.For("ko", "en");
+            var fetched = koen is not null && TranslationModels.IsReady(koen);
+            var route = MainWindow.ReadTranslationRouteLog();
+            Check("번역 — 진짜 릴리스에서 받은 모델이 적어 둔 크기 · 해시로 그 폴더에 있다", fetched,
+                new { folder = koen is null ? null : TranslationModels.FolderFor(koen), ready = fetched });
+            // 일꾼이 그 폴더를 **우리가 준 길로** 읽었다 — 비어 있으면 가로채기가 걸리지 않은 것이다.
+            Check("번역 — 편집기는 껍데기가 준 길로만 모델을 읽는다",
+                route.Count >= 3 && route.All(line => line.EndsWith("200", StringComparison.Ordinal)), route);
+
+            // 마크업이 그대로다 — 번역기가 자리표를 잃었으면 여기서 빨개진다(링크 글이 사라지고 조각이 문장 끝에 붙는다).
+            var links = Regex.Matches(text, @"\[[^\]]+\]\(https://example\.com/guide\)").Count;
+            var bold = Regex.Matches(text, @"\*\*[^*]+\*\*").Count;
+            var code = Regex.Matches(text, "`[^`]+`").Count;
+            var leftovers = Regex.Matches(text, @"\{\{\d+\}\}|⟦\d+⟧|§\d+§").Count;
+            Check("번역 — 링크 · 굵게 · 인라인 코드 · 수식이 그대로, 자리표는 하나도 남지 않는다",
+                links == 1 && bold == 1 && code >= 1 && leftovers == 0 && text.Contains("$x^2 + y^2$"),
+                new { links, bold, code, leftovers, math = text.Contains("$x^2 + y^2$") });
+            // 건드리지 않는 것 — 코드 블록 안의 글과 표 구분선은 원문 그대로다.
+            Check("번역 — 코드 블록과 표 구분선은 번역기를 거치지 않는다",
+                text.Contains("let code = \"번역되지 않는다\"") && text.Contains("| --- | --- |"),
+                new { codeBlock = text.Contains("let code = \"번역되지 않는다\""), delimiter = text.Contains("| --- | --- |") });
+            // 표의 칸 수가 그대로다 — 자리표가 옮겨지면 칸이 늘거나 줄어든다.
+            var rows = text.Split('\n').Where(line => line.StartsWith("| ", StringComparison.Ordinal)).ToList();
+            Check("번역 — 표의 칸 수가 그대로다", rows.Count == 3 && rows.All(row => row.Count(ch => ch == '|') == 3),
+                rows.Select(row => row.Count(ch => ch == '|')));
+            // 실제로 영어가 됐다 — 같은 글이 그대로 돌아온 것을 '번역했다'로 읽지 않는다.
+            var latin = text.Count(char.IsAsciiLetter);
+            Check("번역 — 글이 실제로 영어가 됐다", latin > 120 && text != source, new { latin, same = text == source });
+            Check("번역 — 번역본은 원본을 덮지 않고 새 창으로 열린다(이름은 foo.en.md)",
+                translated is not null && Field(result, "text") != source && File.ReadAllText(path) == source,
+                new { opened = translated is not null, name = translated?.State.Name });
+            if (translated is not null)
+            {
+                await Capture("translated.png");
+                translated.Close();
+            }
+
+            // 2) 고른 글 — 그 자리를 바꾸고, 실행 취소 한 번으로 돌아온다. 방향은 글에서 짐작한다(영어 → 한국어).
+            var englishPath = Path.Combine(directory, "translate-en.md");
+            const string english = "Madi is a native Markdown editor. You edit the rendered document itself.\n";
+            await File.WriteAllBytesAsync(englishPath, Utf8(english));
+            await window.LoadFileAsync(englishPath);
+            Drain();
+            window.Post(new { type = "smoke", action = "select", from = 0, to = english.TrimEnd('\n').Length });
+            var selected = Stopwatch.StartNew();
+            var notesBeforeInPlace = MainWindow.SmokeNotes.Count;
+            window.Run("translate");
+            // **한글이 들어왔는지**로 기다린다. 전에는 "digest의 글이 원문과 다르면 끝난 것"으로 보았는데, digest의 `text`는
+            // 파일 그대로여서 끝의 줄바꿈이 붙어 있다 — 첫 digest에서 바로 "다르다"가 되어 번역을 기다리지 않고 지나갔다
+            // (그래서 0.0초가 적혔고 `replaced`가 영어 그대로였다). 무엇이 와야 하는지로 기다리면 그 꼴의 실수가 막힌다.
+            var untilInPlace = DateTime.UtcNow.AddMinutes(10);
+            JsonElement inPlace = default;
+            while (DateTime.UtcNow < untilInPlace)
+            {
+                inPlace = await Digest();
+                if (Hangul(Field(inPlace, "text") ?? "") > 10) break;
+                if (MainWindow.SmokeNotes.Count > notesBeforeInPlace) break;
+                await Task.Delay(500);
+            }
+            notes.Add($"번역 en→ko: 받기+싣기+번역 {selected.Elapsed.TotalSeconds:F1}초");
+            var replaced = Field(inPlace, "text") ?? "";
+            if (MainWindow.SmokeNotes.Count > notesBeforeInPlace)
+            {
+                Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다", false, new
+                {
+                    notes = MainWindow.SmokeNotes.Skip(notesBeforeInPlace).ToList(),
+                    route = MainWindow.ReadTranslationRouteLog(),
+                });
+                return;
+            }
+            var hangul = Hangul(replaced);
+            // 고른 자리만 바뀌었다 — 끝의 줄바꿈은 고르지 않았으므로 그대로 남고, 영어 원문은 한 글자도 남지 않는다.
+            Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다",
+                hangul > 10 && replaced.EndsWith('\n') && !replaced.Contains("You edit the rendered", StringComparison.Ordinal),
+                new { hangul, replaced });
+
+            // 실행 취소 한 번 — 기대값은 digest의 꼴, 곧 **파일 그대로**(끝 줄바꿈 포함)다.
+            window.Run("undo");
+            var undone = await DigestUntil(message => Field(message, "text") == english, seconds: 30);
+            Check("번역 — 실행 취소 한 번으로 원문이 돌아온다", Field(undone, "text") == english, Field(undone, "text"));
+
+            var after = await Digest();
+            var readyAfter = Strings(Child(after, "translation"), "ready");
+            Check("번역 — 받은 뒤에는 두 방향 모두 바로 번역할 수 있다",
+                readyAfter.Contains("ko-en") && readyAfter.Contains("en-ko"), readyAfter);
+            Check("번역 — 끝나면 진행 창이 사라진다", !Flag(Child(after, "translation"), "shown"), Child(after, "translation"));
+        });
+
+        // 11. PDF — 다크에서 내보내도 흰 종이 · 문서 전체. 끝나면 다크로 돌아온다. 마지막 화면.
         await Scenario("PDF", async () =>
         {
             // 블록 문서와 같은 폴더 — 그림(`그림/dot.png`)이 풀리게.
@@ -1136,6 +1881,9 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             editorPaddingLeft = Field(ready, "editorPaddingLeft"),
             // MSIX로 깔아 돌렸으면 꾸러미 계열 이름 — CI가 정말 꾸러미 안에서 돌았는지 본다.
             packageFamilyName = PackageIdentity.FamilyName,
+            // 끌 때 설치 파일을 돌릴 인수 — CI가 이것을 그대로 써서 깔아 본다.
+            installArguments,
+            installArgumentsRelaunch,
             cases,
             scenarios,
             notes,
@@ -1147,7 +1895,8 @@ internal sealed class SmokeRun(MainWindow window, string directory)
     public void WriteFailure(string message)
     {
         watchdog?.Stop();
-        Write(new { ok = false, error = message, notes });
+        // 껍데기가 적어 둔 것도 함께 — 그것이 없으면 '왜 멈췄는지'가 어디에도 남지 않는다(번역이 실패했을 때 그랬다).
+        Write(new { ok = false, error = message, notes, smokeNotes = MainWindow.SmokeNotes });
     }
 
     private void Write(object result)

@@ -7,6 +7,8 @@
 import type { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { frontMatterSpan } from "./blocks.ts";
+import { footnoteMarks, isFootnoteBracket, type FootnoteMark } from "./footnotes.ts";
+import { outsideMath, stateMathSpans } from "./inlinemath.ts";
 import { revealedSelection } from "./reveal.ts";
 
 export type InlineStyle = "strong" | "emphasis" | "strike" | "code" | "link" | "done";
@@ -26,7 +28,16 @@ export type PreviewMark =
   /** 할 일 `[ ]` · `[x]`를 누를 수 있는 상자로. 글머리 `- `는 숨긴다(상자만 — macOS판과 같다). */
   | { type: "task"; from: number; to: number; checked: boolean }
   /** 알림 인용(`> [!NOTE]`)의 표식을 제목(`Note`)으로. */
-  | { type: "alertTitle"; from: number; to: number; kind: AlertKind };
+  | { type: "alertTitle"; from: number; to: number; kind: AlertKind }
+  /** 각주(`[^1]` · `[^1]: 글`) — 규칙은 `core/footnotes.ts`. */
+  | FootnoteMark;
+
+/** 맨 주소가 가리키는 곳 — `www.`는 https로, 메일 주소는 mailto로(GFM의 자동 링크와 같다). 그 밖은 그대로. */
+export function linkTarget(address: string): string {
+  if (/^www\./i.test(address)) return `https://${address}`;
+  if (/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(address)) return `mailto:${address}`;
+  return address;
+}
 
 /** 알림 인용의 첫 줄 내용(`>` 뒤)이 표식인가 — GitHub와 같다. macOS판 `GithubAlert.marker`. */
 export function alertKind(content: string): AlertKind | null {
@@ -135,6 +146,9 @@ export function previewMarks(state: EditorState, ranges: readonly Range[], caret
             return;
           case "Link":
           case "Autolink": {
+            // 각주(`[^1]`)는 링크가 아니다 — 문법이 축약 참조 링크로 읽지만, 위첨자로 그리거나(정의가 있으면) 평범한 대괄호 글로 둔다
+            // (정의가 없으면). `core/footnotes.ts`가 아래에서 한 번에 다룬다.
+            if (name === "Link" && isFootnoteBracket(doc.sliceString(node.from, node.to))) return false;
             const children: { name: string; from: number; to: number }[] = [];
             for (let child = node.node.firstChild; child; child = child.nextSibling) {
               children.push({ name: child.name, from: child.from, to: child.to });
@@ -161,8 +175,15 @@ export function previewMarks(state: EditorState, ranges: readonly Range[], caret
             // 글 안의 굵게 · 기울임은 보되, 주소 쪽 자식(LinkMark · URL · LinkTitle)은 위에서 다뤘다.
             return;
           }
+          case "URL": {
+            // 글 속의 맨 주소(`https://a.kr` · `www.a.kr` · `a@b.kr` — GFM이 링크로 읽는다). 링크 · 그림 · 정의 안의 주소는 위에서 다뤘다.
+            const parent = node.node.parent?.name;
+            if (parent !== "Link" && parent !== "Autolink" && parent !== "Image" && parent !== "LinkReference") {
+              marks.push({ type: "inline", from: node.from, to: node.to, style: "link", url: linkTarget(doc.sliceString(node.from, node.to)) });
+            }
+            return false;
+          }
           case "LinkMark":
-          case "URL":
           case "LinkTitle":
             return false;
           case "Blockquote": {
@@ -242,12 +263,18 @@ export function previewMarks(state: EditorState, ranges: readonly Range[], caret
       },
     });
   }
+  // 각주 — 정의가 문서의 어디에 있어도(보통 맨 끝) 참조를 각주로 읽어야 해서 문서 전체를 훑는다(`core/footnotes.ts`).
+  marks.push(...footnoteMarks(doc, tree, ranges, caret));
+
   // 보이는 구간이 둘 이상이면 걸친 마디(코드 블록 · 인용)가 두 번 나온다 — 하나만 남긴다.
   const seen = new Set<string>();
-  return marks.filter((mark) => {
+  const deduped = marks.filter((mark) => {
     const key = JSON.stringify(mark);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+  // 글 안의 수식(`$…$`) 안의 표식은 수식의 글이다 — 나무가 꾸밈으로 읽은 것(`$a*b*c$`의 `*`)을 여기서 걷어 낸다. 화면 ·
+  // 보이는 대로 복사가 모두 이 답을 쓰므로 한 곳에서만 걷으면 된다(`core/inlinemath.ts`). 수식을 그리는 일은 `editor/inlinemath.ts`.
+  return outsideMath(deduped, stateMathSpans(state, ranges, caret));
 }

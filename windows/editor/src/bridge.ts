@@ -20,8 +20,16 @@ export type HostMessage =
   /** PDF 내보내기 — `begin`이면 흰 종이 · 문서 전체로 그리고 `outputReady`로 답한다. 껍데기가 PDF를 쓴 뒤 `end`. */
   | { type: "output"; action: "begin"; id: number }
   | { type: "output"; action: "end" }
-  /** `madi://new`(경로 없이) — 이 글로 새 문서(고친 상태). */
-  | { type: "compose"; text: string }
+  /**
+   * `madi://new`(경로 없이) — 이 글로 새 문서(고친 상태). `name`이 있으면 제목 막대와 '다른 이름으로 저장'의 제안값이
+   * 그것이다(번역본의 `foo.en.md`) — 저장한 적 없는 문서이므로 경로는 여전히 없다.
+   */
+  | { type: "compose"; text: string; name?: string }
+  /**
+   * 번역 모델이 받아져 있는 방향들 — 켤 때 한 번, 받은 뒤에 다시. 비어 있으면 아직 받은 것이 없다(그래도 명령은 있다 —
+   * 누르면 받을지 묻는다).
+   */
+  | { type: "translationReady"; directions: { source: string; target: string }[] }
   | Reply
   /** 확인 실행만(`?smoke=1`). */
   | { type: "smoke"; action: "type"; at: number; text: string }
@@ -48,8 +56,12 @@ export type HostMessage =
   | { type: "smoke"; action: "pasteHtml"; html: string; text: string; plain?: boolean }
   /** 편집기에 초점 — 개발자 도구 프로토콜로 보낸 키가 편집기에 가게. */
   | { type: "smoke"; action: "focus" }
+  /** 파일을 끌어다 놓은 것처럼 — 그 경로의 파일을 `at` 자리에. */
+  | { type: "smoke"; action: "dropPaths"; at: number; paths: string[] }
   /** 글(`text`)의 `index`번째 글자 가운데 — 화면의 자리(CSS px). 개발자 도구 프로토콜로 진짜 마우스를 그 자리에 보낸다. */
-  | { type: "smoke"; action: "charBox"; text: string; index: number };
+  | { type: "smoke"; action: "charBox"; text: string; index: number }
+  /** 그 자리(CSS px)의 요소 — 링크인가, 마우스를 올렸을 때의 말(title), 마우스 모양. */
+  | { type: "smoke"; action: "pointAt"; x: number; y: number };
 
 /** 편집기가 물은 것의 답 — `id`로 짝을 짓는다. */
 export type Reply =
@@ -58,7 +70,17 @@ export type Reply =
   | { type: "image"; id: number; ok: true; dataUrl: string }
   | { type: "image"; id: number; ok: false; message: string }
   | { type: "copied"; id: number; ok: true }
-  | { type: "copied"; id: number; ok: false; message: string };
+  | { type: "copied"; id: number; ok: false; message: string }
+  /** 들여 놓은 그림의 마크다운 줄들 — 넣을 것이 없으면 빈 배열(그림이 아닌 파일은 껍데기가 문서로 열었다). */
+  | { type: "images"; id: number; ok: true; lines: string[] }
+  | { type: "images"; id: number; ok: false; message: string }
+  /** 문서 옆으로 들인 그림의 새 경로 — 물어본 순서대로, 들이지 않은 것은 null. */
+  | { type: "adopted"; id: number; paths: (string | null)[] }
+  /**
+   * 번역 모델 받기의 결과. `ok`면 그 방향의 모델이 이제 그 폴더에 있다. 사람이 '받지 않기'를 눌렀으면 `ok: false`이고
+   * `message`는 null이다 — 사람이 고른 것을 알림창으로 되풀이하지 않는다.
+   */
+  | { type: "translationModels"; id: number; ok: boolean; message: string | null };
 
 /** 편집기 → 껍데기, 답을 기다리는 것. */
 export type Request =
@@ -69,7 +91,21 @@ export type Request =
   /** 로컬 그림 — 문서 폴더를 기준으로 풀고, 그림 확장자만 읽어 `data:` 주소로. */
   | { type: "loadImage"; path: string }
   /** 클립보드에 글로(코드 복사 단추, 껍데기가 Win32로 바로). 줄 끝은 `\n` — 껍데기가 Windows의 CRLF로 바꾼다. */
-  | { type: "copyText"; text: string };
+  | { type: "copyText"; text: string }
+  /**
+   * 클립보드의 그림을 문서 옆(저장하지 않은 문서는 잠시 두는 폴더)에 두고 넣을 줄을 달라. 껍데기가 Windows 클립보드를 읽는다
+   * (`ImageClipboard.cs` — 그림 **파일**이면 그 경로를 알 수 있어서; 웹 쪽에는 경로가 없다).
+   */
+  | { type: "pasteImage" }
+  /** 잠시 둔 그림을 처음 저장한 문서 옆으로 들이고 새 경로를 달라(`ImageImport.Adopt`). */
+  | { type: "adoptImages"; paths: string[] }
+  /**
+   * 이 방향의 번역 모델을 받아 달라. 껍데기가 받을 크기를 말하고 묻는다 — 네트워크로 나가는 길은 껍데기에만 있다
+   * (`TranslationModels.cs`).
+   */
+  | { type: "translationModels"; direction: { source: string; target: string } }
+  /** 확인 실행만 — 끌어다 놓은 것과 같은 길. 껍데기는 `?smoke=1`일 때만 받는다. */
+  | { type: "dropPaths"; paths: string[] };
 
 /** 편집기 → 호스트. */
 export type EditorMessage =
@@ -112,6 +148,10 @@ export type EditorMessage =
   /** 저장하지 않은 문서 · 다른 이름으로 — 호스트가 저장 창을 띄운다. */
   | { type: "saveAs"; bytes: string; suggestedName: string }
   | { type: "command"; name: "new" | "open" | "close" | "exportPdf" | "checkForUpdates" }
+  /** 번역본을 새 창으로 — 껍데기가 창을 띄우고 `compose`로 이 글을 넣는다. 이름은 '다른 이름으로 저장'의 제안값이다. */
+  | { type: "composeNew"; text: string; suggestedName: string | null }
+  /** 한 문장 + 다음에 할 일 — 껍데기가 알림창으로. 번역이 쓴다(토스트로는 두 문장이 길다). */
+  | { type: "notice"; message: string; recovery: string | null }
   /** 메뉴를 연다 — F10(`menu` 없음), 메뉴 막대가 보일 때 왼쪽 Alt(`file`) · Alt+글자(`core/menukeys.ts`). */
   | { type: "command"; name: "menu"; menu?: string }
   /** 제목 막대(껍데기)의 색 — 편집기와 한 판이게. 모두 `#RRGGBB`. */
@@ -119,6 +159,8 @@ export type EditorMessage =
   | { type: "outputReady"; id: number; lines: number }
   /** 확인 실행만 — `charBox`의 답. 못 찾으면 `found: false`. */
   | { type: "box"; found: boolean; x: number; y: number; pos: number }
+  /** 확인 실행만 — `pointAt`의 답. */
+  | { type: "point"; link: boolean; title: string | null; cursor: string; ctrl: boolean }
   | { type: "openUrl"; url: string }
   /** 파일을 디스크에서 다시 읽어 `open`으로 보내 달라(띠의 '다시 읽기'). */
   | { type: "reload" }
@@ -132,7 +174,23 @@ export type EditorMessage =
       previewDecorations: number;
       text: string;
       blocks: { kinds: Record<string, number>; states: Record<string, number>; errors: string[] };
+      /** 그려진 표 — `editor/blocks.ts` `tableReport`. */
+      tables: {
+        tables: { columns: number; scrolls: boolean; headerLines: number; breaks: number; floors: number }[];
+        editorFits: boolean;
+      };
+      /** 그려진 글 안의 수식 — `editor/inlinemath.ts` `inlineMathReport`. */
+      inlineMath: {
+        spans: {
+          state: string; katex: boolean; display: number; fontSize: number; aroundFontSize: number;
+          sameSize: boolean; onLine: boolean; around: string;
+        }[];
+      };
+      /** 굴린 자리(CSS px) — 다른 문서를 열면 0이어야 한다(전 문서의 자리가 남지 않게). */
+      scrollTop: number;
       tasks: number;
+      /** 그려진 각주 라벨 — 글자 · 참조인가 정의인가 · 위첨자의 크기와 올린 높이 · 색. */
+      footnotes: { text: string; role: string; fontSize: string; verticalAlign: string; color: string }[];
       picker: { open: boolean; placeholder: string; query: string; items: number; shown: string[] };
       /** 편집기 바탕 · 글자의 계산된 색 — 테마가 실제로 쓰였는가. */
       colors: { background: string; text: string; scheme: string };
@@ -142,6 +200,8 @@ export type EditorMessage =
       selection: { from: number; to: number; held: boolean };
       /** 그려진 첫 줄의 글 — 고른 줄이 표식을 드러냈는가. */
       firstLine: string;
+      /** 그 줄의 계산된 글꼴 · 높이(CSS px) — 원본 보기와 라이브 프리뷰가 같은가. */
+      firstLineStyle: { font: string; height: number } | null;
       output: boolean;
       /** 지금 DOM에 그려진 줄 — 내보내는 동안은 문서 전체여야 한다. */
       renderedLines: number;
@@ -149,6 +209,8 @@ export type EditorMessage =
       formatBar: { shown: boolean; buttons: string[] };
       codeCopy: { shown: boolean; label: string; language: string | null; via: string | null; inside: boolean | null };
       toast: { text: string; shown: boolean };
+      /** 번역 — 진행 창이 떠 있는가 · 그 글 · 어디까지 왔는가, 그리고 모델이 받아져 있는 방향들. */
+      translation: { shown: boolean; text: string; fraction: number; ready: string[] };
     }
   | { type: "settings"; settings: unknown }
   | { type: "openPath"; path: string }
@@ -175,13 +237,21 @@ export function post(message: EditorMessage): void {
   webview?.postMessage(message);
 }
 
-/** 끌어다 놓은 파일 — 호스트가 그 경로를 받는다(`CoreWebView2File.Path`). 웹 쪽에서는 경로를 알 수 없다. */
-export function postDroppedFiles(files: FileList): void {
-  webview?.postMessageWithAdditionalObjects?.({ type: "drop" }, files);
-}
-
 let nextId = 1;
 const waiting = new Map<number, (reply: Reply) => void>();
+
+/**
+ * 끌어다 놓은 파일 — 호스트가 그 경로를 받는다(`CoreWebView2File.Path`). 웹 쪽에서는 경로를 알 수 없다.
+ * 그림은 넣을 줄로 답하고(놓은 자리는 편집기가 안다), 그림이 아닌 파일은 껍데기가 문서로 연다.
+ */
+export function askDroppedFiles(files: FileList): Promise<Extract<Reply, { type: "images" }>> {
+  if (!webview?.postMessageWithAdditionalObjects) return Promise.reject(new Error("껍데기가 없습니다"));
+  const id = nextId++;
+  return new Promise((resolve) => {
+    waiting.set(id, resolve as (reply: Reply) => void);
+    webview.postMessageWithAdditionalObjects?.({ type: "drop", id }, files);
+  });
+}
 
 /** 묻고 답을 기다린다. 껍데기가 없으면(브라우저로 띄운 개발 화면) 실패. */
 export function ask<T extends Reply["type"]>(request: Request): Promise<Extract<Reply, { type: T }>> {
@@ -193,7 +263,7 @@ export function ask<T extends Reply["type"]>(request: Request): Promise<Extract<
   });
 }
 
-const replyTypes = new Set<string>(["files", "fonts", "image", "copied"]);
+const replyTypes = new Set<string>(["files", "fonts", "image", "copied", "images", "adopted", "translationModels"]);
 
 export function onHostMessage(handler: (message: HostMessage) => void): void {
   webview?.addEventListener("message", (event) => {

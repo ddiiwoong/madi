@@ -10,6 +10,7 @@ import type { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { previewMarks } from "./marks.ts";
 import { frontMatterSpan, renderedBlocks } from "./blocks.ts";
+import { insideMath, stateMathSpans } from "./inlinemath.ts";
 
 const alertTitles: Record<string, string> = { note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" };
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
@@ -38,6 +39,9 @@ export function visibleText(state: EditorState, from: number, to: number): strin
     return out;
   };
 
+  // 글 안의 수식(`$x^2$`)은 원문 그대로 간다 — 표식을 빼지도, 그린 모습을 쓰지도 않는다(수식 안을 꾸밈으로 읽은 것은 `previewMarks`가
+  // 이미 걷어 냈다). 남은 것은 나무가 따로 주는 이스케이프 · 글자 참조다.
+  const math = stateMathSpans(state, [{ from, to }], new Set());
   for (const mark of previewMarks(state, [{ from, to }], new Set())) {
     switch (mark.type) {
       case "hide":
@@ -71,12 +75,14 @@ export function visibleText(state: EditorState, from: number, to: number): strin
           return;
         }
         case "Escape":
-          cut(node.from, node.from + 1);
+          // 수식 안의 `\$`는 수식의 글이다(`$a\$b$`) — `\`를 떼지 않는다.
+          if (!insideMath(math, node.from, node.to)) cut(node.from, node.from + 1);
           return false;
         case "HardBreak":
           cut(node.from, node.to - 1);
           return false;
         case "Entity": {
+          if (insideMath(math, node.from, node.to)) return false;
           const name = doc.sliceString(node.from + 1, node.to - 1);
           const code = /^#x([\da-f]+)$/i.exec(name)?.[1] ?? null;
           const decimal = /^#(\d+)$/.exec(name)?.[1] ?? null;
@@ -104,6 +110,23 @@ export function visibleText(state: EditorState, from: number, to: number): strin
     if (block.kind === "frontmatter" || block.to <= from || block.from >= to) continue;
     switch (block.kind) {
       case "table": {
+        // 칸 안의 `<br>`은 화면에서 줄바꿈이다(`TableWidget`) — 글로는 빈칸 하나(줄바꿈은 탭으로 나눈 행을 끊는다).
+        const cellText = (cell: { from: number; to: number }) => {
+          let out = "";
+          let at = cell.from;
+          syntaxTree(state).iterate({
+            from: cell.from,
+            to: cell.to,
+            enter(node) {
+              if (node.name !== "HTMLTag" || node.from < at || node.to > cell.to) return undefined;
+              if (!/^<br\s*\/?>$/i.test(state.sliceDoc(node.from, node.to))) return undefined;
+              out += `${text(at, node.from)} `;
+              at = node.to;
+              return false;
+            },
+          });
+          return (out + text(at, cell.to)).replace(/ {2,}/g, " ");
+        };
         const rows: string[] = [];
         syntaxTree(state).iterate({
           from: block.from,
@@ -111,7 +134,7 @@ export function visibleText(state: EditorState, from: number, to: number): strin
           enter(node) {
             if (node.name !== "TableHeader" && node.name !== "TableRow") return undefined;
             if (node.to > from && node.from < to) {
-              rows.push(node.node.getChildren("TableCell").map((cell) => text(cell.from, cell.to).trim()).join("\t"));
+              rows.push(node.node.getChildren("TableCell").map((cell) => cellText(cell).trim()).join("\t"));
             }
             return false;
           },

@@ -12,7 +12,8 @@ import { TextStream, type TextEncodingName } from "./core/text.ts";
 import { appendSplice, countNewLines, docSplice } from "./core/splice.ts";
 import { fileKind, type FileKind } from "./core/kind.ts";
 import { outline } from "./core/outline.ts";
-import { ask, hasHost, onHostMessage, post, postDroppedFiles, type HostMessage } from "./bridge.ts";
+import { footnoteJump } from "./core/footnotes.ts";
+import { ask, hasHost, onHostMessage, post, type HostMessage } from "./bridge.ts";
 import { normalizeSettings, type Settings } from "./core/settings.ts";
 import { themeLabels } from "./core/palette.ts";
 import { catalog, settingsChange } from "./core/catalog.ts";
@@ -20,7 +21,8 @@ import { appendPiece } from "./core/append.ts";
 import { pageRule } from "./core/output.ts";
 import { highlighting, koreanPhrases, look, modeExtensions, reconfigure, reconfigureEnvironment, type Mode } from "./editor/setup.ts";
 import { linkAt, livePreview } from "./editor/preview.ts";
-import { blockReport, blockServices, forgetImages, type BlockEnv } from "./editor/blocks.ts";
+import { blockReport, blockServices, forgetImages, tableReport, type BlockEnv } from "./editor/blocks.ts";
+import { inlineMathReport } from "./editor/inlinemath.ts";
 import { openingCaret } from "./core/blocks.ts";
 import { applyTheme, onSystemAppearanceChange } from "./editor/theme.ts";
 import { Picker, type PickItem } from "./editor/picker.ts";
@@ -29,16 +31,20 @@ import { FormatBar } from "./editor/formatbar.ts";
 import { CodeCopyButton } from "./editor/codecopy.ts";
 import { AltTap, menuForAltKey } from "./core/menukeys.ts";
 import { richPaste } from "./editor/paste.ts";
+import { adoptStagedImages, dropFiles, insertImageLines, pasteClipboardImage } from "./editor/images.ts";
+import { listIndentation } from "./editor/indent.ts";
 import { holdRevealWhilePressing, isHeld } from "./editor/press.ts";
 import { richCopy } from "./editor/copy.ts";
 import { cssVariables } from "./core/settings.ts";
+import { TranslationFlow } from "./editor/translating.ts";
+import type { TranslationDirection } from "./core/translation/direction.ts";
 
 declare global {
   interface Window {
     /** 껍데기가 페이지를 띄우기 전에 넣어 둔 설정 — 첫 화면부터 그 테마로(밝게 그렸다가 바뀌지 않게). */
     madiSettings?: unknown;
-    /** 껍데기에 대한 것 — `packaged`면 Microsoft Store판(MSIX). */
-    madiHost?: { packaged?: boolean };
+    /** 껍데기에 대한 것 — `packaged`면 Microsoft Store판(MSIX), `staging`은 잠시 둔 그림의 폴더. */
+    madiHost?: { packaged?: boolean; staging?: string };
   }
 }
 
@@ -116,6 +122,9 @@ const outlinePanel = new OutlinePanel((heading) => {
 
 const picker = new Picker();
 
+/** 번역 모델이 받아져 있는 방향들 — 껍데기가 켤 때와 받은 뒤에 알려 준다(`translationReady`). */
+let translationReady: TranslationDirection[] = [];
+
 const commands: Record<string, (arg?: string) => void> = {
   new: () => post({ type: "command", name: "new" }),
   open: () => post({ type: "command", name: "open" }),
@@ -141,6 +150,9 @@ const commands: Record<string, (arg?: string) => void> = {
   print: () => void printDocument(),
   docInfo: () => status.say(documentInfo()),
   menu: () => post({ type: "command", name: "menu" }),
+  // 번역(기기 안) — 고른 글은 그 자리에, 문서 전체는 새 창으로. 규칙은 `core/translation/`에 있다.
+  translate: () => void translation.run(),
+  translateLanguage: () => translation.chooseAndRun(),
   // `madi://` 링크(껍데기가 읽어 보낸다) — 줄로 가기 · 찾기 · 끝에 더하기 · 끝으로.
   goToLine: (arg) => goToLine(Number(arg)),
   search: (arg) => startSearch(arg ?? ""),
@@ -160,7 +172,7 @@ for (const id of [
 for (const id of [
   "setTheme", "setAppearance", "setLineSpacing", "setDocumentWidth", "textBigger", "textSmaller", "textStandard",
   "setBodyFont", "setCodeFont", "toggleRemoteImages", "toggleFrontMatter",
-  "setPrintMargin", "setPrintOrientation", "setPrintPaper", "toggleUpdateChecks", "toggleMenuBar",
+  "setPrintMargin", "setPrintOrientation", "setPrintPaper", "toggleUpdateChecks", "toggleUpdateInstall", "toggleMenuBar",
 ]) {
   commands[id] = (arg) => {
     const next = settingsChange(settings, id, arg);
@@ -181,6 +193,9 @@ const shortcuts = Prec.highest(keymap.of([
   { key: "Mod-p", run: () => (commands.print!(), true) },
   { key: "Mod-Alt-o", run: () => (commands.quickOpen!(), true) },
   { key: "Mod-Shift-p", run: () => (commands.commandPalette!(), true) },
+  // macOS판의 ⌘⇧T · ⌥⌘⇧T 자리. 둘 다 비어 있는 것을 확인했다(`core/catalog.ts`와 `MainWindow.cs`).
+  { key: "Mod-Shift-t", run: () => (commands.translate!(), true) },
+  { key: "Mod-Alt-Shift-t", run: () => (commands.translateLanguage!(), true) },
   { key: "Mod-=", run: () => (commands.textBigger!(), true) },
   { key: "Mod-+", run: () => (commands.textBigger!(), true) },
   { key: "Mod--", run: () => (commands.textSmaller!(), true) },
@@ -218,8 +233,10 @@ function baseExtensions() {
     EditorView.contentAttributes.of({ lang: "ko", spellcheck: "false" }),
     // 붙여 넣기 · 끌어다 놓기의 줄 끝을 문서의 줄 끝으로 — Windows의 클립보드는 CRLF라 LF 문서에 \r이 섞였다.
     EditorView.clipboardInputFilter.of((text, state) => normalizeLineBreaks(text, state.lineBreak)),
-    // 서식 있는 글(Word · 웹 페이지 …)은 마크다운으로 — 마크다운 문서에서만.
-    richPaste(() => mode.kind === "markdown"),
+    // 서식 있는 글(Word · 웹 페이지 …)은 마크다운으로, 클립보드의 그림은 문서 옆에 두고 그림 줄로 — 마크다운 문서에서만.
+    richPaste(() => mode.kind === "markdown", pasteImage),
+    // Tab · Shift+Tab — 목록 들여쓰기 · 내어쓰기(`editor/indent.ts`). Tab이 편집기 밖으로 초점을 옮기지 않게 늘 받는다.
+    listIndentation(() => mode.kind === "markdown"),
     // 라이브 프리뷰에서 복사하면 보이는 대로 — 보이는 글과 그 서식의 HTML. 원본 보기에서는 쓴 그대로(`editor/copy.ts`).
     richCopy(() => !mode.source),
     // 글자를 누르면 캐럿이 그 자리에 — 누르는 동안 펼치지 않고, 조금 움직인 것은 끌기로 보지 않는다(`editor/press.ts`).
@@ -242,6 +259,13 @@ function baseExtensions() {
       mousedown(event, view) {
         if (!event.ctrlKey || event.button !== 0) return false;
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        // 각주는 문서 안에서 오간다 — 참조에서 정의의 글 앞으로, 정의의 라벨에서 첫 참조 뒤로(macOS판의 ⌘클릭과 같다).
+        const jump = pos === null ? null : footnoteJump(view.state.doc, syntaxTree(view.state), pos);
+        if (jump !== null) {
+          view.dispatch({ selection: EditorSelection.cursor(jump), scrollIntoView: true });
+          event.preventDefault();
+          return true;
+        }
         const url = pos === null ? null : linkAt(view, pos);
         if (!url) return false;
         post({ type: "openUrl", url });
@@ -264,6 +288,41 @@ view.focus();
 
 formatBar.attach(view);
 codeCopy.attach(view);
+
+/**
+ * 번역 — 규칙(`core/translation/`)과 엔진(`editor/translate.ts`)을 화면에 잇는다. 모델을 받는 일과 알림창 · 새 창은 껍데기의
+ * 것이다(번역 자체는 이 PC 안에서 돌고, 네트워크로 나가는 길은 모델 받기뿐이다).
+ */
+const translation = new TranslationFlow(view, {
+  readyDirections: () => translationReady,
+  requestModels: async (direction) => {
+    try {
+      const reply = await ask<"translationModels">({ type: "translationModels", direction });
+      if (reply.ok && !translationReady.some((ready) => ready.source === direction.source && ready.target === direction.target)) {
+        translationReady = [...translationReady, direction];
+      }
+      return { ok: reply.ok, message: reply.message };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  },
+  openAsNewDocument: (text, name) => post({ type: "composeNew", text, suggestedName: name }),
+  alert: (message, recovery) => {
+    if (hasHost) post({ type: "notice", message, recovery });
+    else status.say([message, recovery].filter(Boolean).join(" "), true);
+  },
+  say: (text, isError) => status.say(text, isError),
+  documentPath: () => info.path,
+  pickDirection: (choices, onPick) => {
+    openPicker("번역 언어", choices.map((choice): PickItem => ({
+      title: choice.label,
+      detail: translationReady.some((ready) => ready.source === choice.direction.source && ready.target === choice.direction.target)
+        ? "모델이 이 PC에 있습니다"
+        : "모델을 받아야 합니다",
+      run: () => onPick(choice.direction),
+    })));
+  },
+});
 
 blockServices.openUrl = (url) => post({ type: "openUrl", url });
 blockServices.loadImage = async (path) => {
@@ -304,6 +363,13 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("pointerdown", () => altTap.cancel(), true);
 window.addEventListener("blur", () => altTap.cancel());
 
+// Ctrl을 누르고 있는가 — 링크 위의 손 모양(`style.css`의 `body.md-ctrl`). 키로도, 마우스가 움직일 때의 Ctrl로도(창 밖에서 누른 Ctrl).
+const setCtrl = (on: boolean) => document.body.classList.toggle("md-ctrl", on);
+window.addEventListener("keydown", (event) => { if (event.key === "Control") setCtrl(true); }, true);
+window.addEventListener("keyup", (event) => { if (event.key === "Control") setCtrl(false); }, true);
+window.addEventListener("mousemove", (event) => setCtrl(event.ctrlKey), true);
+window.addEventListener("blur", () => setCtrl(false));
+
 // 끌어다 놓은 파일은 연다 — CodeMirror가 글로 넣지 않게 먼저 받는다.
 window.addEventListener("dragover", (event) => {
   if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
@@ -313,7 +379,9 @@ window.addEventListener("drop", (event) => {
   if (!files || files.length === 0) return;
   event.preventDefault();
   event.stopPropagation();
-  postDroppedFiles(files);
+  // 놓은 자리 — 그림은 거기에 들어간다. 편집기 밖(목차 · 서식 막대)에 놓았으면 캐럿 자리.
+  const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.from;
+  void dropFiles(view, files, at, (message) => status.say(`그림을 넣지 못했습니다: ${message}`, true));
 }, true);
 
 // MARK: 상태
@@ -397,6 +465,11 @@ function applyFormat(command: string): void {
     userEvent: "input.format",
   });
   view.focus();
+}
+
+/** 클립보드의 그림 — 껍데기가 클립보드를 읽어 파일을 쓰고 넣을 줄을 돌려준다(`editor/images.ts`). */
+function pasteImage(target: EditorView, from: number, to: number): void {
+  void pasteClipboardImage(target, from, to, (message) => status.say(`그림을 넣지 못했습니다: ${message}`, true));
 }
 
 function setMode(change: Partial<Pick<Mode, "source" | "follow">>): void {
@@ -487,7 +560,7 @@ function setPrinting(on: boolean): void {
 async function settled(timeout = 20000): Promise<void> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const pending = view.dom.querySelectorAll('.md-block[data-state="pending"]').length;
+    const pending = view.dom.querySelectorAll('.md-block[data-state="pending"], .md-inline-math[data-state="pending"]').length;
     const images = [...view.dom.querySelectorAll("img")].filter((image) => !image.complete).length;
     if (pending === 0 && images === 0) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -559,8 +632,14 @@ function startSearch(text: string): void {
   findNext(view);
 }
 
-/** `madi://new`(경로 없이) — 받은 글로 새 문서. 사람이 쓴 것처럼 들여 고친 상태가 된다(닫을 때 묻는다). 캐럿은 끝. */
-function compose(text: string): void {
+/**
+ * `madi://new`(경로 없이) — 받은 글로 새 문서. 사람이 쓴 것처럼 들여 고친 상태가 된다(닫을 때 묻는다). 캐럿은 끝.
+ *
+ * `name`이 오면(번역본) 제목과 저장 제안값이 그것이다. 경로는 여전히 null이다 — 저장한 적 없는 문서이고, 저장하면 평소처럼
+ * '다른 이름으로 저장' 창이 뜬다.
+ */
+function compose(text: string, name?: string): void {
+  if (name !== undefined && name !== "") info = { ...info, name, kind: fileKind(name) };
   const body = normalizeLineBreaks(text, "\n");
   view.dispatch({
     // 넣는 글은 문서의 줄 끝으로(CodeMirror는 정한 줄 끝만 줄로 나눈다), 자리는 줄 끝을 한 칸으로 센다.
@@ -663,8 +742,15 @@ async function open(message: Extract<HostMessage, { type: "open" }>): Promise<vo
     const caret = kind === "markdown" && !mode.source ? openingCaret(fresh.doc) : 0;
     view.setState(caret > 0 ? fresh.update({ selection: EditorSelection.cursor(caret) }).state : fresh);
     savedDoc = view.state.doc;
-    if (mode.follow) scrollToEnd();
-    else view.focus();
+    if (mode.follow) {
+      scrollToEnd();
+    } else {
+      // 다른 문서를 열면 맨 위에서 — `setState`는 굴린 자리를 그대로 두어(DOM의 scrollTop) 전 문서에서 내려와 있던 만큼 새 문서의
+      // 가운데가 보였다. 확인 실행에서 앞머리 카드가 화면 밖(뷰포트 52-405, scrollTop 395)이라 그려지지 않은 자리다.
+      // 같은 파일을 다시 읽을 때('다시 읽기' · 바깥 변경)는 보던 자리를 둔다.
+      if (!reload) view.scrollDOM.scrollTop = 0;
+      view.focus();
+    }
     scheduleOutline(0);
     postState();
     const back = documentBytes(view.state.sliceDoc(), opened.stream);
@@ -800,6 +886,8 @@ function cancelAutosave(): void {
 
 function saved(path: string, name: string): void {
   const wasAutosave = saving?.autosave === true;
+  // 저장하지 않았던 문서를 처음 저장했다 — 잠시 둔 그림을 문서 옆으로 들인다(아래, 경로가 바뀐 뒤에).
+  const wasUnsaved = info.path === null;
   if (saving) {
     savedDoc = saving.doc;
     if (saving.encoding !== info.stream.encoding || saving.bom !== info.stream.bom) {
@@ -823,6 +911,18 @@ function saved(path: string, name: string): void {
   postState();
   // 저장하는 동안 더 고쳤으면 다시 잡는다.
   if (isDirty()) scheduleAutosave();
+  if (wasUnsaved) {
+    // 잠시 둔 그림을 문서 옆으로 복사하고 링크를 상대 경로로 — 한 번의 실행 취소로 돌아간다(`editor/images.ts`).
+    void adoptStagedImages(view, window.madiHost?.staging)
+      .then((count) => {
+        if (count === 0) return;
+        postState();
+        scheduleAutosave();
+      })
+      .catch((error: unknown) => {
+        status.say(`그림을 문서 옆으로 옮기지 못했습니다: ${error instanceof Error ? error.message : String(error)}`, true);
+      });
+  }
 }
 
 // MARK: 호스트
@@ -866,7 +966,10 @@ onHostMessage((message) => {
       }
       break;
     case "compose":
-      compose(message.text);
+      compose(message.text, message.name);
+      break;
+    case "translationReady":
+      translationReady = message.directions.map((direction) => ({ source: direction.source, target: direction.target }));
       break;
     case "smoke":
       if (smoke) void runSmoke(message);
@@ -956,6 +1059,23 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
     case "focus":
       view.focus();
       break;
+    case "dropPaths": {
+      // 파일을 끌어다 놓은 것과 같은 길 — 껍데기가 그림을 들여 놓고, 편집기가 놓은 자리에 넣는다. 진짜 OLE 끌기는 자동으로
+      // 만들 수 없어(`CoreWebView2File`은 실제 놓기에서만 온다) 경로를 건네는 데까지만 흉내 낸다.
+      const reply = await ask<"images">({ type: "dropPaths", paths: message.paths });
+      if (reply.ok) insertImageLines(view, reply.lines, message.at);
+      else status.say(`그림을 넣지 못했습니다: ${reply.message}`, true);
+      break;
+    }
+    case "pointAt": {
+      const element = document.elementFromPoint(message.x, message.y);
+      const link = element?.closest<HTMLElement>(".cm-md-link") ?? null;
+      post({
+        type: "point", link: link !== null, title: link?.getAttribute("title") ?? null,
+        cursor: element ? getComputedStyle(element).cursor : "", ctrl: document.body.classList.contains("md-ctrl"),
+      });
+      break;
+    }
     case "charBox": {
       // 그 글자가 보이게 굴린 뒤 그려진 자리 — 숨긴 표식 사이에 있어도 그 글자의 화면 자리다.
       const doc = view.state.sliceDoc();
@@ -994,11 +1114,29 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         previewDecorations: plugin?.count ?? 0,
         text: view.state.sliceDoc(0, 2000),
         blocks: blockReport(view),
+        tables: tableReport(view),
+        inlineMath: inlineMathReport(view),
+        scrollTop: Math.round(view.scrollDOM.scrollTop),
         tasks: view.dom.querySelectorAll(".cm-md-task").length,
+        // 각주 — 그려진 라벨마다 글자 · 어느 쪽(참조 · 정의) · 크기 · 올린 높이. 위첨자로 그렸는지를 확인 실행이 본다.
+        footnotes: [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-md-footnote")].map((label) => {
+          const style = getComputedStyle(label);
+          return {
+            text: label.textContent ?? "",
+            role: label.dataset.footnote ?? "",
+            fontSize: style.fontSize,
+            verticalAlign: style.verticalAlign,
+            color: style.color,
+          };
+        }),
         picker: picker.report,
         formatBar: formatBar.report,
         codeCopy: codeCopy.report,
         toast: status.report,
+        translation: {
+          ...translation.report,
+          ready: translationReady.map((direction) => `${direction.source}-${direction.target}`),
+        },
         colors: {
           background: getComputedStyle(view.dom).backgroundColor,
           text: getComputedStyle(view.contentDOM).color,
@@ -1008,6 +1146,10 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         caretLine: view.state.doc.lineAt(view.state.selection.main.head).number,
         selection: { from: view.state.selection.main.from, to: view.state.selection.main.to, held: isHeld(view) },
         firstLine: view.contentDOM.querySelector(".cm-line")?.textContent ?? "",
+        firstLineStyle: (() => {
+          const line = view.contentDOM.querySelector<HTMLElement>(".cm-line");
+          return line ? { font: getComputedStyle(line).fontFamily, height: line.getBoundingClientRect().height } : null;
+        })(),
         output: outputting,
         renderedLines: view.contentDOM.querySelectorAll(".cm-line").length,
         // 코드 블록의 문법 색 — 첫 `let`(확인 문서의 Swift)의 색. 칠하지 않았으면 본문 색이거나 없다.

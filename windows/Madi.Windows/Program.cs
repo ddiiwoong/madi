@@ -48,6 +48,9 @@ public static class Program
             instance.Listen(received => app.Dispatcher.InvokeAsync(() => MainWindow.HandleForwardedAsync(received)));
         }
         app.Run(window);
+        // 마지막 창이 닫혔다 — 받아 둔 새 판이 있으면 여기서 조용히 깐다(`Updates.InstallOnExit`). 켜져 있는 동안 깔면 설치
+        // 프로그램이 쓰는 중인 exe를 바꾸지 못한다.
+        if (!smoke) Updates.InstallOnExit();
         return window.ExitCode;
     }
 }

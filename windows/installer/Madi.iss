@@ -4,11 +4,13 @@
 ; - 파일 연결: .md · .markdown · .mdown · .mkd · .mkdn · .mdx · .txt · .text · .log의 "연결 프로그램"에 마디를 올린다. 기본 앱을
 ;   바꾸지는 않는다(Windows가 앱이 스스로 바꾸지 못하게 막는다) — 설정 ▸ 기본 앱(마디의 도구 ▸ 기본 앱 설정 열기)에서 사람이 고른다.
 ; - madi:// 링크(MadiUrl.cs). 마디가 이미 켜져 있으면 두 번째 마디가 넘기고 끝난다(SingleInstance.cs).
+; - 마디가 스스로 받아 깐다(Madi.Windows/Updates.cs) — 끌 때 이 파일을 /VERYSILENT로 돌린다. /relaunch=1을 주면 설치가 끝난 뒤
+;   마디를 다시 켠다([Run]의 WantsRelaunch) — 사람이 그냥 실행할 때의 동작은 그대로다.
 ; - 서명하지 않았다(인증서가 없다) — 처음 열면 SmartScreen이 묻는다. 지우면 레지스트리의 마디 항목도 지운다(설정 · 최근 문서는 남긴다:
 ;   %APPDATA%\Madi).
 
 #ifndef AppVersion
-  #define AppVersion "0.1.4"
+  #define AppVersion "0.1.8"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\out\Madi"
@@ -106,3 +108,13 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueNa
 
 [Run]
 Filename: "{app}\Madi.exe"; Description: "마디 켜기"; Flags: nowait postinstall skipifsilent
+; 마디가 끌 때 조용히 깔고 나서 다시 켜는 길 — `/relaunch=1`을 준 설치에서만 켠다(`Madi.Windows/UpdateInstall.cs`).
+; 사람이 설치 파일을 그냥 실행할 때는 이 항목이 돌지 않고, 위의 '마디 켜기' 체크박스가 그대로다.
+Filename: "{app}\Madi.exe"; Flags: nowait; Check: WantsRelaunch
+
+[Code]
+// 마디가 스스로 깔 때만 참 — `/relaunch=1`. 다른 값(없음 · 0)이면 켜지 않는다.
+function WantsRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

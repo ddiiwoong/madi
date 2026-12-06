@@ -4,7 +4,7 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { fullyParsed } from "./parsed.ts";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { parseAlign, parseTable, splitRow } from "../src/core/table.ts";
+import { columnFloors, longestWordCap, parseAlign, parseTable, readableCharacters, splitRow } from "../src/core/table.ts";
 import { parseFrontMatter } from "../src/core/frontmatter.ts";
 import { fuzzyRank, fuzzyScore } from "../src/core/fuzzy.ts";
 import { clampSize, cssVariables, defaultSettings, normalizeSettings } from "../src/core/settings.ts";
@@ -28,6 +28,36 @@ test("표 — 칸 나누기 · 맞춤 · 열 수", () => {
   const table = parseTable(["| 이름 | 값 |", "|---|--:|", "| 하나 | 1 | 넘침 |", "| 둘 |"]);
   assert.deepEqual(table, { header: ["이름", "값"], align: [null, "right"], rows: [["하나", "1"], ["둘", ""]] });
   assert.equal(parseTable(["| a |"]), null);
+});
+
+test("표 — 열이 좁아질 수 있는 한: 제 폭보다 넓히지 않고, 글자 여섯 · 가장 긴 낱말(320px까지)보다 좁히지 않는다(macOS판 TableGrid)", () => {
+  assert.equal(readableCharacters, 6);
+  assert.equal(longestWordCap, 320);
+  // 글자 크기 15px — 글자 여섯은 90px.
+  assert.deepEqual(columnFloors(
+    [30, 400, 400, 900, 60],
+    [30, 40, 150, 700, 60],
+    15,
+  ), [
+    30, // 제 폭이 좁은 열(`열10` · `셋`)은 제 폭 그대로 — 넓히면 열이 짧은 표도 굴러야 한다
+    90, // 긴 글이지만 낱말이 짧다 — 글자 여섯
+    150, // 가장 긴 낱말이 글자 여섯보다 길다 — 그 낱말이 꺾이지 않게
+    320, // 주소처럼 아주 긴 낱말은 320px까지만, 그 너머는 칸 안에서 꺾인다
+    60,
+  ]);
+  // 머리보다 칸이 적게 잰 값이 와도(빈 열) 낱말 없음으로.
+  assert.deepEqual(columnFloors([200], [], 10), [60]);
+});
+
+test("표 칸 — `<br>`(· `<br/>` · `<br />`)만 줄바꿈, 다른 태그와 코드 안의 `<br>`은 글", () => {
+  assert.equal(inlineHtml("한 줄<br>두 줄<BR/>셋<br />넷", { lineBreaks: true }), "한 줄<br>두 줄<br>셋<br>넷");
+  assert.equal(inlineHtml("**굵게<br>이어서**", { lineBreaks: true }), "<strong>굵게<br>이어서</strong>");
+  assert.equal(inlineHtml("`<br>` <b>x</b> <br onclick=y>", { lineBreaks: true }), "<code>&lt;br&gt;</code> &lt;b&gt;x&lt;/b&gt; &lt;br onclick=y&gt;");
+  // 앞머리 값(옵션 없이)은 전처럼 글이다.
+  assert.equal(inlineHtml("a<br>b"), "a&lt;br&gt;b");
+  // `\<br>`은 이스케이프한 글자(붙여 넣은 글의 `<br>`이 이렇게 들어온다) — 줄바꿈이 아니고 `\`도 보이지 않는다. `\\<br>`은 `\` 다음 줄바꿈.
+  assert.equal(inlineHtml("a\\<br>b \\<x\\>", { lineBreaks: true }), "a&lt;br&gt;b &lt;x&gt;");
+  assert.equal(inlineHtml("a\\\\<br>b", { lineBreaks: true }), "a\\<br>b");
 });
 
 test("앞머리 — macOS판과 같은 규칙", () => {
@@ -89,7 +119,8 @@ test("CSS 변수 — 테마의 라이트 · 다크 색, 글꼴, 글 폭(본문 �
   assert.equal(light["--md-background"], "#FFFFFF");
   assert.equal(dark["--md-background"], "#0D1117");
   assert.equal(dark["--md-table-header-background"], "#151B23");
-  assert.equal(light["--md-font-code"], '"Consolas", "IBM Plex Mono", Consolas, monospace');
+  // 고정폭 글꼴들에 한글이 없다 — 코드 안의 한글은 본문의 Pretendard로(Windows가 고른 다른 글꼴이 아니라).
+  assert.equal(light["--md-font-code"], '"Consolas", "IBM Plex Mono", Consolas, "Pretendard", "Malgun Gothic", monospace');
   assert.equal(light["--md-font-body"], '"Pretendard", "Malgun Gothic", sans-serif');
   assert.equal(light["--md-width"], "1216px");
   assert.equal(light["--md-line-height"], "1.62");
@@ -102,6 +133,8 @@ test("짧은 마크다운 → HTML — 문서의 HTML은 글로, 코드 안의 *
   assert.equal(inlineHtml("**굵게** *기울임* ~~줄~~ `a*b*c`"), "<strong>굵게</strong> <em>기울임</em> <del>줄</del> <code>a*b*c</code>");
   assert.equal(inlineHtml("<script>x</script>"), "&lt;script&gt;x&lt;/script&gt;");
   assert.equal(inlineHtml("[마디](https://a.b?x=1&y=2)"), '<a class="cm-md-link" data-url="https://a.b?x=1&amp;y=2">마디</a>');
+  // 주소 속의 따옴표가 속성을 끝내지 못한다.
+  assert.equal(inlineHtml('[x](https://a.b/"onmouseover=y)'), '<a class="cm-md-link" data-url="https://a.b/&quot;onmouseover=y">x</a>');
   assert.equal(inlineHtml("a \\| b"), "a | b");
 });
 

@@ -65,6 +65,8 @@ public enum InlineKind: Equatable, Sendable {
     case autolink(url: String)
     /// 각주 참조 `[^라벨]`. 정의가 있을 때만 나온다(GFM) — 없으면 평범한 대괄호 글이다.
     case footnoteReference(label: String)
+    /// 인라인 수식 `$…$` · `` $`…`$ ``(`InlineMath`). `contentRange`가 그릴 수식 원문이다.
+    case math
 }
 
 public struct InlineToken: Equatable, Sendable {
@@ -171,6 +173,15 @@ public struct MarkdownSyntax: Sendable {
         }
         return LineScan(lines: Self.applySetextHeadings(raw, in: text), raw: raw, states: states,
                         length: length)
+    }
+
+    /// `location`이 든 줄의 번호(1부터). 시작이 `location` 이하인 마지막 줄이다.
+    ///
+    /// 문서 처음부터 줄을 세지 않고 이분 탐색한다 — 캐럿을 한 칸 옮길 때마다 그 앞의 줄을 전부
+    /// 다시 세던 자리였다. 끝에 줄바꿈이 없는 문서에서 캐럿이 맨 끝이면 **마지막 줄**이다.
+    public static func lineNumber(at location: Int, in lines: [LineToken]) -> Int {
+        guard !lines.isEmpty else { return 1 }
+        return lines[lastIndex(in: lines, startingAtOrBefore: location)].lineNumber
     }
 
     /// 시작이 `location` 이하인 마지막 줄의 번호(배열 안 위치). 줄이 비어 있지 않아야 한다.
@@ -597,6 +608,9 @@ public struct MarkdownSyntax: Sendable {
                                       markerRanges: markers.map { shift($0, by: range.location) }))
         }
 
+        /// 인라인 코드가 차지한 자리(백틱까지), 위치 순. 인라인 수식의 규칙 6(`` $`…`$ ``)이 본다.
+        var codeSpans: [NSRange] = []
+
         // Code first: its content must not be parsed further.
         for m in Self.code.matches(in: line, range: whole) {
             let full = m.range
@@ -606,6 +620,7 @@ public struct MarkdownSyntax: Sendable {
                 NSRange(location: NSMaxRange(inner), length: NSMaxRange(full) - NSMaxRange(inner)),
             ])
             codeClaimed.insert(integersIn: full.location ..< NSMaxRange(full))
+            codeSpans.append(full)
         }
         for m in Self.image.matches(in: line, range: whole) {
             let url = (line as NSString).substring(with: m.range(at: 2))
@@ -660,6 +675,47 @@ public struct MarkdownSyntax: Sendable {
             }
         }
 
+        // 인라인 수식 `$…$`(`InlineMath`). 자리가 정해진 순서가 규칙이다:
+        //
+        // - **코드 다음**이어야 `` `$x$` ``가 수식이 아니고(코드 안의 `$`는 글자), `` $`a$b`$ ``가
+        //   수식이다(규칙 6은 코드가 어디인지 알아야 한다).
+        // - **링크 다음**이어야 주소 안의 `$`를 집어가지 않는다 — `[$x$](https://a.b/$y$)`는 링크의
+        //   **글**만 수식이다. 그래서 차지된 자리에서 링크의 내용만 빼고 막는다.
+        // - **강조보다 먼저**여야 수식 안의 `*`·`_`가 강조 표시가 되지 않는다(`\int_0^1`, `a*b`).
+        //   아래의 `opaque`가 수식 자리를 품는다.
+        var mathClaimed = IndexSet()
+        if line.contains("$") {
+            var blockedForMath = claimed
+            for token in tokens {
+                guard case .link = token.kind else { continue }
+                let inner = shift(token.contentRange, by: -range.location)
+                guard inner.location != NSNotFound, inner.length > 0 else { continue }
+                blockedForMath.remove(integersIn: inner.location ..< NSMaxRange(inner))
+            }
+            // 링크 글 안의 인라인 코드는 다시 막는다 — 그 안의 `$`는 여전히 글자다.
+            blockedForMath.formUnion(codeClaimed)
+            for span in InlineMath.spans(in: line as NSString, code: codeSpans, blocked: blockedForMath) {
+                tokens.append(InlineToken(kind: .math,
+                                          range: shift(span.range, by: range.location),
+                                          contentRange: shift(span.content, by: range.location),
+                                          markerRanges: [shift(span.opener, by: range.location),
+                                                         shift(span.closer, by: range.location)]))
+                claimed.insert(integersIn: span.range.location ..< NSMaxRange(span.range))
+                mathClaimed.insert(integersIn: span.range.location ..< NSMaxRange(span.range))
+            }
+            // `` $`a$b`$ ``가 삼킨 인라인 코드는 더 이상 코드가 아니다 — 수식의 일부다. 그대로 두면
+            // 백틱이 표식으로 접혀 원문이 `$a$b$`로 보이고(복사도 그렇게 나간다), 그림 자리의 폭을
+            // 잴 때 접힌 글자를 넣어 재서 자리가 어긋난다.
+            if !mathClaimed.isEmpty {
+                tokens.removeAll { token in
+                    guard token.kind != .math else { return false }
+                    let inner = shift(token.range, by: -range.location)
+                    guard inner.length > 0 else { return false }
+                    return mathClaimed.contains(integersIn: inner.location ..< NSMaxRange(inner))
+                }
+            }
+        }
+
         // 굵게 · 기울임 · 취소선 — CommonMark의 짝 찾기(`EmphasisDelimiters`). 정규식으로 따로 맞추면 겹친 꼴을
         // 못 읽는다: `***굵고 기울임***`, `*바깥 **안** 바깥*`(Notion 내보내기에서 처음 봄). 강조는 서로 **안에 들어갈
         // 수 있다**(겹치지는 않는다). 차지된 자리(코드 · 그림 · 링크의 표시와 주소) 안의 구분자는 글자이고, 링크의 글은
@@ -671,7 +727,9 @@ public struct MarkdownSyntax: Sendable {
             case .link:
                 let inner = shift(token.contentRange, by: -range.location)
                 opaque.remove(integersIn: inner.location ..< NSMaxRange(inner))
-                opaque.formUnion(codeClaimed.intersection(IndexSet(integersIn: inner.location ..< NSMaxRange(inner))))
+                // 링크 글 안의 코드와 **수식**은 여전히 불투명하다 — 그 안의 `*`·`_`는 글자다.
+                opaque.formUnion(codeClaimed.union(mathClaimed)
+                    .intersection(IndexSet(integersIn: inner.location ..< NSMaxRange(inner))))
                 groups.append(inner)
             default:
                 break

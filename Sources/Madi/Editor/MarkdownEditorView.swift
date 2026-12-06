@@ -96,8 +96,12 @@ public final class MarkdownEditorView: NSView {
     private var currentQuery = ""
     private var lastCaretLine: Int?
     /// 글자 편집 중에 온 선택 변경 — 떠난 줄을 들고 편집이 끝나기를 기다린다(`textViewDidChangeSelection`).
-    private struct PendingCaretTransition { let from: Int? }
+    private struct PendingCaretTransition { let caret: Int?; let block: Int? }
     private var pendingCaretTransition: PendingCaretTransition?
+    private var lastBlockLine: Int?
+    /// 고른 것의 움직이는 끝(`updateSelectionHead`).
+    private var selectionHead: Int?
+    private var lastSelection: NSRange?
     private var isStyling = false
     private var pendingRestyle = false
     /// 바깥에서 끝에 붙은 줄을 알리는 단추와, 아직 보지 않은 줄 수.
@@ -183,6 +187,12 @@ public final class MarkdownEditorView: NSView {
         }
         textView.imageInsertHandler = { [weak self] pasteboard, range in
             self?.insertImages(from: pasteboard, replacing: range) ?? false
+        }
+        textView.richPasteHandler = { [weak self] pasteboard in
+            self?.pasteRichText(from: pasteboard) ?? false
+        }
+        textView.visibleCopyHandler = { [weak self] pasteboard in
+            self?.writeVisibleSelection(to: pasteboard) ?? false
         }
         textView.updateDragTypeRegistration()
 
@@ -351,6 +361,14 @@ public final class MarkdownEditorView: NSView {
     /// 결과가 바로 앞 글의 것일 때. 아니면(처음, 여러 편집이 겹침) 다음에 읽을 때 전체를 훑는다.
     private var scanCache: (revision: Int, scan: MarkdownSyntax.LineScan)?
 
+    /// 글 그대로. `storage`는 이 파일 안에서만 보이므로, 다른 파일의 확장(`MarkdownClipboard`)은 이것을 읽는다.
+    var sourceText: NSString { storage.string as NSString }
+
+    /// 지금 글의 링크 · 각주 정의 — 인라인 스캔에 함께 넘긴다.
+    func linkDefinitions() -> LinkDefinitions {
+        LinkDefinitions(scanning: sourceText, lines: currentLines())
+    }
+
     func currentLines() -> [LineToken] {
         if let cache = scanCache, cache.revision == blockRevision { return cache.scan.lines }
         fullScanCount += 1
@@ -509,6 +527,57 @@ public final class MarkdownEditorView: NSView {
         textView.showFindIndicator(for: range)
     }
 
+    /// 지금 찾기 질의. 창의 바꾸기 막대가 읽는다.
+    public var searchQuery: String { currentQuery }
+
+    // MARK: 바꾸기
+
+    /// 바꿀 수 있는가. 고칠 수 없게 하는 것은 텍스트 뷰의 `isEditable` 하나이므로(따라 보기, 설정 창의 미리보기)
+    /// 그것만 본다 — `isFollowing` 등을 따로 세면 새로 생기는 '고칠 수 없는' 길을 놓친다.
+    public var canReplace: Bool { textView.isEditable }
+
+    /// 지금 찾은 곳 하나를 바꾸고 **다음 찾은 곳으로** 간다. 실행 취소 한 번에 되돌아간다.
+    ///
+    /// 바꾸기 전에 그 범위가 아직 질의에 맞는지 본다(`DocumentReplace.stillMatches`) — 찾은 뒤 글이
+    /// 바뀌었으면 범위가 낡아 엉뚱한 글자를 바꾼다.
+    @discardableResult
+    public func replaceCurrentMatch(with replacement: String) -> Bool {
+        guard canReplace,
+              let index = searchState.currentIndex,
+              searchState.ranges.indices.contains(index) else { return false }
+        let text = storage.string as NSString
+        guard let edit = DocumentReplace.one(searchState.ranges[index], in: text, query: currentQuery,
+                                             with: replacement),
+              perform(edit, actionName: String(localized: "바꾸기")) else { return false }
+        refreshSearchAfterReplace(caret: edit.selection.location)
+        return true
+    }
+
+    /// 찾은 곳 **모두**를 바꾼다. 바꾼 곳의 수를 돌려준다.
+    ///
+    /// 편집 하나(`DocumentReplace.all`)로 넣으므로 실행 취소도 한 번이고, 다시 칠하기도 그 범위 한 번 +
+    /// 찾기 표시 한 번이다 — 찾은 곳마다 따로 고치면 큰 문서에서 곳마다 다시 칠한다.
+    @discardableResult
+    public func replaceAllMatches(with replacement: String) -> Int {
+        guard canReplace else { return 0 }
+        let text = storage.string as NSString
+        guard let outcome = DocumentReplace.all(in: text, query: currentQuery, with: replacement),
+              perform(outcome.edit, actionName: String(localized: "모두 바꾸기")) else { return 0 }
+        refreshSearchAfterReplace(caret: outcome.edit.selection.location)
+        return outcome.count
+    }
+
+    /// 바꾼 뒤 찾기를 다시 센다 — 바꾼 글에서 캐럿 뒤의 일치가 '지금 찾은 곳'이 된다(없으면 처음으로 돈다).
+    private func refreshSearchAfterReplace(caret: Int) {
+        let text = storage.string as NSString
+        searchState.ranges = DocumentSearch.matches(in: text, query: currentQuery)
+        searchState.currentIndex = DocumentSearch.index(ofMatchAtOrAfter: caret, in: searchState.ranges)
+        restyleAll()
+        if let index = searchState.currentIndex, searchState.ranges.indices.contains(index) {
+            reveal(searchState.ranges[index])
+        }
+    }
+
     public func moveCaret(to range: NSRange) {
         guard NSMaxRange(range) <= storage.length else { return }
         textView.setSelectedRange(NSRange(location: range.location, length: 0))
@@ -636,22 +705,56 @@ public final class MarkdownEditorView: NSView {
     ///
     /// 끝에 줄바꿈이 없는 문서에서 캐럿이 맨 끝에 있으면 **마지막 줄**이다. 전에 세던
     /// 방식은 여기서 없는 줄(마지막 + 1)을 돌려줘, 그 줄의 마커가 캐럿이 있는데도 숨었다.
+    ///
+    /// **글을 고른 것은 펼치지 않는다** — 고르는 것은 보는 것이다: 고른 글은 꾸민 모습 그대로 보이고,
+    /// 복사하면 보이는 글이 간다(사용자 — "뷰어모드에서는 그냥 실제 문자만 보이면서, 문자만 복사되게").
+    /// 전에는 고른 자리의 **시작** 줄이 펼쳐져, 글을 끌어 고르는 동안 그 줄의 글자가 옆으로 밀렸다.
     func caretLine() -> Int? {
         guard !isRenderingForOutput else { return nil }
         let selection = textView.selectedRange()
-        guard selection.location <= storage.length else { return nil }
+        guard selection.length == 0, selection.location <= storage.length else { return nil }
         return Self.lineNumber(at: selection.location, in: currentLines())
     }
 
-    /// `location`이 든 줄의 번호. 시작이 `location` 이하인 마지막 줄이다.
-    static func lineNumber(at location: Int, in lines: [LineToken]) -> Int {
-        guard !lines.isEmpty else { return 1 }
-        var lo = 0, hi = lines.count - 1
-        while lo < hi {
-            let mid = (lo + hi + 1) / 2
-            if lines[mid].range.location <= location { lo = mid } else { hi = mid - 1 }
+    /// 그림으로 그린 블록(표 · 다이어그램 · 수식 · 그림 · 넓은 코드)이 원문을 보일 기준 줄 — 고른 것의
+    /// **움직이는 끝**(head)이 든 줄이다. 블록까지 표식처럼 접으면, 표 안의 글을 고르는 순간 그 표가
+    /// 격자로 바뀌어 고르던 글이 눈앞에서 사라진다.
+    func blockLine() -> Int? {
+        guard !isRenderingForOutput else { return nil }
+        let selection = textView.selectedRange()
+        guard selection.length > 0 else { return caretLine() }
+        let head = min(selectionHead ?? NSMaxRange(selection), storage.length)
+        return Self.lineNumber(at: head, in: currentLines())
+    }
+
+    /// 고른 것의 움직이는 끝. AppKit은 어느 끝이 head인지 알려 주지 않으므로, 선택이 바뀔 때
+    /// **고정된 끝**(앵커)이 그대로인 쪽을 보고 가린다. 끌어 고르기와 ⇧화살표가 모두 이 꼴이다.
+    private func updateSelectionHead() {
+        let new = textView.selectedRange()
+        defer { lastSelection = new }
+        guard new.length > 0 else {
+            selectionHead = new.location
+            return
         }
-        return lines[lo].lineNumber
+        if let old = lastSelection, old.length > 0 || old.location == new.location
+            || old.location == NSMaxRange(new) {
+            if old.location == new.location, NSMaxRange(old) != NSMaxRange(new) {
+                selectionHead = NSMaxRange(new)
+                return
+            }
+            if NSMaxRange(old) == NSMaxRange(new), old.location != new.location {
+                selectionHead = new.location
+                return
+            }
+            // 두 끝이 함께 움직였다(새 끌기 · ⌘A) — 지금 head가 아직 끝의 하나면 그대로 둔다.
+            if let head = selectionHead, head == new.location || head == NSMaxRange(new) { return }
+        }
+        selectionHead = NSMaxRange(new)
+    }
+
+    /// `location`이 든 줄의 번호 — 규칙은 Core에 있다(`MarkdownSyntax.lineNumber`).
+    static func lineNumber(at location: Int, in lines: [LineToken]) -> Int {
+        MarkdownSyntax.lineNumber(at: location, in: lines)
     }
 
     /// 설정을 싣는다. 설정 화면의 각 항목이 여기서 실제 코드 경로로 이어진다.
@@ -860,6 +963,7 @@ public final class MarkdownEditorView: NSView {
         textView.quoteBars = styler.quoteBars
         textView.quoteBarColor = { [theme] alert in theme.quoteBarColor(for: alert) }
         textView.alertTitles = styler.alertTitles
+        textView.inlineMathPlacements = styler.inlineMathPlacements
         // 상자가 옮겨졌을 수 있다 — 복사 단추를 마우스 자리로 다시 놓는다.
         if codeCopyButton?.isHidden == false, let point = codeCopyPoint { updateCodeCopyButton(at: point) }
         // 줄이 제목이 되는 등 캐럿 자리의 글꼴이 바뀌었을 수 있다.
@@ -1017,7 +1121,7 @@ public final class MarkdownEditorView: NSView {
                 forName: DiagramRenderer.didRender, object: renderer, queue: nil
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.styler.renderedBlocks.isEmpty else { return }
+                    guard let self, self.hasDrawnMath else { return }
                     self.restyleAll()
                 }
             }
@@ -1029,9 +1133,17 @@ public final class MarkdownEditorView: NSView {
     /// 다른 색은 시스템 의미색이라 저절로 바뀐다.
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        guard !styler.renderedBlocks.isEmpty else { return }
+        guard hasDrawnMath else { return }
         restyleAll()
     }
+
+    /// 이 문서에 그림으로 그릴 수식·다이어그램이 있는가 — 블록이나 글줄 안의 인라인 수식. 그림은
+    /// 나중에 도착하므로, 있을 때만 다시 칠한다(다른 창의 그림이 도착할 때마다 큰 문서를 칠하면
+    /// 타이핑이 멈춘다).
+    var hasDrawnMath: Bool { !styler.renderedBlocks.isEmpty || styler.hasInlineMath }
+
+    /// 아직 그리는 중인 그림의 수(블록 + 글줄 안의 수식). 테스트가 쓴다.
+    var pendingDrawingCount: Int { styler.pendingRenderedBlockCount }
 
     /// 다이어그램·수식을 다크로 그릴지. 내보내는 동안은 흰 종이라 라이트다.
     private var isDarkAppearance: Bool {
@@ -1053,6 +1165,8 @@ public final class MarkdownEditorView: NSView {
 
     /// 지금 그림으로 그려진 블록의 수. 테스트가 쓴다.
     var renderedImageCount: Int { styler.imagePlacements.count }
+    /// 지금 글줄 안에 그려진 인라인 수식의 수. 테스트와 그림 찍는 도구(`make screenshots`)가 쓴다.
+    var renderedInlineMathCount: Int { styler.inlineMathPlacements.count }
 
     private func restyleAll() {
         guard !isStyling else { return }
@@ -1063,11 +1177,13 @@ public final class MarkdownEditorView: NSView {
         isStyling = true
         fullRestyleCount += 1
         lastCaretLine = caretLine()
+        lastBlockLine = blockLine()
         styler.isDarkAppearance = isDarkAppearance
         styler.contentWidth = max(120, Double(container.size.width) - 24)
         styler.textColumnWidth = Double(textView.textColumnWidth)
         styler.wideAreaWidth = Double(textView.wideAreaWidth)
-        styler.style(storage, caretLine: lastCaretLine, search: searchState, lines: currentLines())
+        styler.style(storage, caretLine: lastCaretLine, blockLine: lastBlockLine, search: searchState,
+                     lines: currentLines())
         syncCodeBlockBackgrounds()
         isStyling = false
     }
@@ -1079,26 +1195,31 @@ public final class MarkdownEditorView: NSView {
         guard !isStyling else { return }
         isStyling = true
         styler.isDarkAppearance = isDarkAppearance
-        styler.style(storage, caretLine: caretLine(), search: searchState, dirtyRange: range,
-                     lines: currentLines())
+        styler.style(storage, caretLine: caretLine(), blockLine: blockLine(), search: searchState,
+                     dirtyRange: range, lines: currentLines())
         syncCodeBlockBackgrounds()
         isStyling = false
     }
 
-    /// Re-style only the two lines whose marker visibility can have flipped.
-    private func restyleCaretTransition(from old: Int?, to new: Int?) {
-        guard old != new else { return }
+    /// Re-style only the lines whose marker visibility can have flipped — 캐럿이 떠난 줄과 들어온 줄,
+    /// 그리고 블록의 기준 줄(`blockLine`)이 바뀌었으면 그 두 줄. 스타일러가 블록에 닿은 범위를 블록 전체로
+    /// 넓히므로(`extended`), 블록의 한 줄만 주어도 표 · 다이어그램이 통째로 다시 칠해진다.
+    private func restyleSelectionTransition(fromCaret: Int?, fromBlock: Int?,
+                                            toCaret: Int?, toBlock: Int?) {
+        guard fromCaret != toCaret || fromBlock != toBlock else { return }
         let text = storage.string as NSString
         let lines = currentLines()
         var ranges: [NSRange] = []
-        for line in [old, new].compactMap({ $0 }) {
+        var seen = Set<Int>()
+        for line in [fromCaret, toCaret, fromBlock, toBlock].compactMap({ $0 })
+        where seen.insert(line).inserted {
             if let range = Self.rangeOfLine(line, in: lines, text: text) { ranges.append(range) }
         }
         guard !ranges.isEmpty else { return }
         isStyling = true
         for range in ranges {
-            styler.style(storage, caretLine: new, search: searchState, dirtyRange: range,
-                         lines: lines)
+            styler.style(storage, caretLine: toCaret, blockLine: toBlock, search: searchState,
+                         dirtyRange: range, lines: lines)
             syncCodeBlockBackgrounds()
         }
         isStyling = false
@@ -1559,9 +1680,12 @@ extension MarkdownEditorView: NSTextViewDelegate {
     }
 
     public func textViewDidChangeSelection(_ notification: Notification) {
+        updateSelectionHead()
         let new = caretLine()
+        let newBlock = blockLine()
         if storage.editedMask.isEmpty {
-            restyleCaretTransition(from: lastCaretLine, to: new)
+            restyleSelectionTransition(fromCaret: lastCaretLine, fromBlock: lastBlockLine,
+                                       toCaret: new, toBlock: newBlock)
         } else {
             // 글자 편집이 **아직 처리되는 중**이다 — 텍스트 뷰는 붙여넣기 · Enter의 선택 변경을 저장소가 편집을 다 처리하기
             // 전에 알린다(실측: 이 자리의 `editedMask`가 3). 그 안에서 바꾼 속성은 저장소에 남지만 레이아웃 관리자에게 가지
@@ -1569,11 +1693,13 @@ extension MarkdownEditorView: NSTextViewDelegate {
             // 높이인 채로 격자 그림이 그 줄에 눌려 원문 위에 겹쳐 그려졌다(사용자가 본 '여러 글자가 겹쳐 보이는' 것).
             // 그래서 편집이 끝난 뒤(`textDidChange`)로 미룬다. 그 알림이 오지 않는 편집에 대비해 다음 차례에도 한 번 본다.
             if pendingCaretTransition == nil {
-                pendingCaretTransition = PendingCaretTransition(from: lastCaretLine)
+                pendingCaretTransition = PendingCaretTransition(caret: lastCaretLine,
+                                                                block: lastBlockLine)
                 DispatchQueue.main.async { [weak self] in self?.flushPendingCaretTransition() }
             }
         }
         lastCaretLine = new
+        lastBlockLine = newBlock
         // 같은 줄 안에서 옮겨도 글꼴은 바뀔 수 있다(제목의 `#` 앞 · 굵은 글자 둘레). 편집 중이면 `textDidChange`가 본다.
         syncTypingFont()
         scheduleFormatBar()
@@ -1583,7 +1709,8 @@ extension MarkdownEditorView: NSTextViewDelegate {
     private func flushPendingCaretTransition() {
         guard let pending = pendingCaretTransition else { return }
         pendingCaretTransition = nil
-        restyleCaretTransition(from: pending.from, to: caretLine())
+        restyleSelectionTransition(fromCaret: pending.caret, fromBlock: pending.block,
+                                   toCaret: caretLine(), toBlock: blockLine())
     }
 
     /// 다른 곳(검색 칸 등)으로 캐럿이 가면 서식 막대를 거둔다.
@@ -1709,5 +1836,28 @@ extension MarkdownEditorView: @preconcurrency NSLayoutManagerDelegate {
             return .zeroAdvancement
         }
         return action
+    }
+
+    /// 그림으로 그린 인라인 수식의 **가운데서는 줄을 바꾸지 않는다.**
+    ///
+    /// 수식 자리는 투명한 글자 몇 개이고 그 안에 공백이 있을 수 있다(`$a + b$`). 거기서 줄이 바뀌면
+    /// 그림을 놓을 자리가 두 줄로 나뉘어, 그림이 앞 줄에만 그려지고 뒤 줄에는 빈 자리가 남는다.
+    /// 여는 `$` 앞에서는 바꿀 수 있다 — 수식 전체가 다음 줄로 내려간다.
+    public func layoutManager(_ layoutManager: NSLayoutManager,
+                              shouldBreakLineByWordBeforeCharacterAt charIndex: Int) -> Bool {
+        !Self.isInsideInlineMath(charIndex, ranges: styler.inlineMathPlacements.map(\.range))
+    }
+
+    /// `charIndex`가 수식 자리의 **첫 글자 뒤**에 있는가. `ranges`는 위치 순이라 이분 탐색한다 —
+    /// 줄을 바꿀 수 있는 자리마다 불리므로 수식이 많은 문서에서 훑으면 레이아웃이 느려진다.
+    nonisolated static func isInsideInlineMath(_ charIndex: Int, ranges: [NSRange]) -> Bool {
+        guard !ranges.isEmpty else { return false }
+        var lo = 0, hi = ranges.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if ranges[mid].location <= charIndex { lo = mid } else { hi = mid - 1 }
+        }
+        let range = ranges[lo]
+        return charIndex > range.location && charIndex < NSMaxRange(range)
     }
 }

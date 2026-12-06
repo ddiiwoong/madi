@@ -92,6 +92,35 @@ final class TableGridTests: XCTestCase {
         XCTAssertTrue(NSFontManager.shared.traits(of: bold).contains(.boldFontMask))
     }
 
+    /// 칸 안의 `<br>`(· `<br/>` · `<br />`, 대소문자 상관없이)은 줄바꿈 — 그 행이 두 줄 높이가 된다. 코드 안의 것, `\<br>`
+    /// (이스케이프), 속성이 붙은 태그는 글이다(사용자 — "macOS에도 <br> 줄바꿈 넣어줘", Windows판과 같은 규칙).
+    func testCellLineBreaksBreakTheLine() throws {
+        let text = "| 항목 | 내용 |\n| --- | --- |\n| 첫째 | 한 줄<br>두 줄<BR/>셋<br />넷 |\n| 둘째 | **굵게<br>이어서** |\n"
+            + "| 셋째 | `a<br>b` \\<br> <br onclick=x> |\n| 넷째 | 한 줄 |\n" as NSString
+        let lines = MarkdownSyntax().scanLines(in: text)
+        let parsed = try XCTUnwrap(MarkdownTable.blocks(in: text, lines: lines).first)
+        let grid = MarkdownStyler().tableGrid(for: parsed, text: text)
+        XCTAssertEqual(grid.rows.map { $0.cells[1].string },
+                       ["내용", "한 줄\n두 줄\n셋\n넷", "굵게\n이어서", "a<br>b \\<br> <br onclick=x>", "한 줄"])
+        let bold = try XCTUnwrap(grid.rows[2].cells[1].attribute(.font, at: grid.rows[2].cells[1].length - 1,
+                                                                   effectiveRange: nil) as? NSFont)
+        XCTAssertTrue(NSFontManager.shared.traits(of: bold).contains(.boldFontMask), "줄바꿈 뒤의 글도 굵게")
+        // 칸의 위아래 여백은 빼고 견준다 — 글 높이만.
+        let pad = TableGrid.padding.top + TableGrid.padding.bottom
+        let oneLine = grid.rowHeights[4] - pad
+        XCTAssertGreaterThan(grid.rowHeights[1] - pad, oneLine * 3.5, "네 줄짜리 칸은 글 높이가 한 줄의 네 배 가까이")
+        XCTAssertGreaterThan(grid.rowHeights[2] - pad, oneLine * 1.5, "두 줄짜리 칸")
+    }
+
+    /// 줄바꿈 자리를 찾는 규칙(`MarkdownTable.lineBreaks`) — 격자 · 보이는 글 · 복사 HTML이 함께 쓴다.
+    func testCellLineBreakRanges() {
+        let text = "a<br>b `c<br>d` \\<br> \\\\<br> <br onclick=x> <Br  />" as NSString
+        let found = MarkdownTable.lineBreaks(in: text, range: NSRange(location: 0, length: text.length))
+            .map { text.substring(with: $0) }
+        XCTAssertEqual(found, ["<br>", "<br>", "<Br  />"], "코드 안 · `\\<br>`(홀수 개의 \\) · 속성 붙은 것은 빼고, `\\\\<br>`은 줄바꿈")
+        XCTAssertEqual(MarkdownTable.lineBreaks(in: text, range: NSRange(location: 0, length: 0)), [])
+    }
+
     // MARK: 편집기
 
     /// 캐럿이 표 밖이면 격자다 — 원문 글자는 모두 숨고, 머리 행이 격자 높이를 갖고, 나머지 행은 접힌다.

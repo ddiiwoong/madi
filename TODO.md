@@ -10,7 +10,7 @@
 여기와 절이 어긋나면 절이 맞다.
 
 - **코드로 할 수 있는 것**: 조각마다 번역한 문장의 품질(번역) · 표 격자·인용 막대·장식 다시 그리기의 큰 문서
-  비용 재기(큰 문서) · 인라인 `$…$` 수식 · 블록 편집기(⌥⌘B)가 글꼴·그림·격자·막대·알림 머리를
+  비용 재기(큰 문서) · 블록 편집기(⌥⌘B)가 글꼴·그림·격자·막대·알림 머리를
   따르게(작은 것들) · 파일 메뉴의 최근 문서 하위 메뉴 둘을 하나로(작은 것들) · 나란히 보기의 `다시 번역`이
   front matter 값도 옮기게(번역) · EPUB 챕터 렌더링(제품 결정 뒤).
 - **사람이 해 봐야 하는 것**: ⌥⌘B 창에서 한글 치고 ⌘Z — 단계 2로 갈지 정한다 · 큰 문서를 굴릴 때
@@ -24,6 +24,101 @@
 
 ## 끝난 것
 
+- **0.1.8 — Windows판 번역(Bergamot, 기기 안)**(2026-12-06, 사용자 — "WINDOWS 버전에서 번역기능 넣으려면?", "WebView2 번역 API부터
+  확인해줘", "Bergamot 확인부터 돌려줘", "Bergamot으로 Windows 번역 만들어줘", "PR #34 머지하고 0.1.8로 릴리스해줘, 맥도 같이 해줘").
+  - **엔진 고르기.** Edge 내장 번역(Translator API)은 WebView2에 함수는 있지만 CI 러너와 사람의 PC(WebView2 158.0.4370.61) 모두에서
+    모든 쌍이 `unavailable`, `create`는 1ms 만에 `NotSupportedError`(가지 `probe/webview2-translator`, 머지하지 않음). 그래서 Firefox의
+    Bergamot(wasm, `@browsermt/bergamot-translator` 0.4.9)을 재 봤다(가지 `probe/bergamot`) — 편집기와 같은 CSP의 페이지에서 일꾼이
+    모델을 받아 GPU 없는 러너에서 한국어 3,656자를 2.3초에.
+  - **모델**: 프리릴리스 `translation-models-1`(Firefox 데스크톱 2.0판 한↔영 여섯 파일, MPL-2.0 — `releases/latest`에 잡히지 않는다).
+    앱은 크기 · SHA-256을 `windows/translation-models.json`에 고정해 견준다.
+  - **앱**(PR #34): macOS판 번역 규칙(자리표 · 다시 번역 · 표 행 · 800자 · 캐시 · 방향)을 `core/translation/`으로 옮기고 macOS 시험 사례
+    105개를 옮겼다. 모델 받기는 업데이트 받기의 길을 나눠 쓴다(`HashedDownload.cs`). 편집기가 모델을 읽는 길은 매핑 없는 호스트
+    `https://models.madi/`를 `WebResourceRequested`로 — 가상 호스트 매핑이 걸린 호스트에는 가로채기가 오지 않는다(CI로 쟀다).
+    편집기 269 · xunit 79 · 확인 실행 95/95(일반 앱 · MSIX, 진짜 릴리스에서 받아 실제로 번역). 저장소 README ko→en 링크 16/16 · 굵게
+    22/22 · 인라인 코드 49/49, en→ko 16/16 · 23/23 · 42/42.
+  - 남은 것:
+    - [ ] Windows판 번역: 원문·번역 나란히 보기(macOS `⌃⌘T`) — `BlockAlignment`를 옮겨야 한다.
+    - [ ] Windows판 번역: 언어 늘리기(일본어 · 중국어 등). 목록에 줄만 더하면 되지만 한국어와 바로 오가는 모델이 없는 쌍은 영어를 거치는
+      두 번 번역이 필요하다.
+    - [ ] Windows판 번역: 앞머리의 `title` · `description`도 옮기기(규칙은 있다 — 화면에서 아직 쓰지 않는다).
+    - [ ] Windows판 번역: 받아 둔 모델을 지우는 길(지금은 `%LOCALAPPDATA%\Madi\Translation`을 사람이 지운다).
+    - [ ] 번역 품질: Bergamot은 문장을 빠뜨리거나 고유명사를 옮기는 일이 있다("마디" → "send"). 표가 많은 글 · 코드가 많은 글로도 재 보기.
+    - [ ] 엔진 판: `@browsermt/bergamot-translator` 0.4.9는 2022년 판이다 — Mozilla가 지금 관리하는 `mozilla/translations`의 엔진 검토.
+    - [ ] 사람의 Windows PC에서 번역 한 번 해 보기(CI와 화면으로만 봤다).
+
+- **0.1.7 — 글 안의 수식 · 찾아 바꾸기 · 각주 · Windows 업데이트 · 소개 페이지**(2026-12-06, 사용자 — "랜딩페이지 하나만더 만들어주고
+  업데이트 기능도 개선 부탁해", "pr 머지했어", 이어서 "macOS 바꾸기와 Windows 각주 넣어줘, winget에 등록해줘, 인라인 수식 두 판에
+  넣어줘", "전부 머지하고 0.1.7로 릴리스해줘").
+  - **글 안의 수식 `$…$` — 두 판 모두**(macOS PR #29 `InlineMath` + `MarkdownStyler.placeInlineMath`, Windows PR #31
+    `core/inlinemath.ts`). 두 판이 같은 규칙 표(GitHub · pandoc `tex_math_dollars`)를 시험으로 들고 있다. macOS 시험 1127(+29),
+    Windows 편집기 151(+17) · 확인 실행 79, 망가뜨려 보기 macOS 아홉 · Windows 다섯 모두 빨강. Windows는 다른 문서를 열 때 맨 위로
+    돌아가게 함께 고쳤다(전 문서의 `scrollTop`이 남아 앞머리 카드가 그려지지 않았다).
+  - **macOS 찾아 바꾸기 `⌥⌘F`**(PR #27, `Core/DocumentReplace.swift` · `Panels/ReplaceBarView.swift`). 찾기 규칙 그대로, 원문 범위를
+    바꾼다. 모두 바꾸기는 편집 하나(일치 200곳에서 글자 편집 1회 · 다시 칠하기 1회). 시험 1136(+38), 망가뜨려 보기 여섯 모두 빨강.
+  - **Windows 각주**(PR #28, `core/footnotes.ts`). macOS `FootnoteTests`의 사례와 macOS판에서 받은 복사 글 · HTML을 기대값으로.
+    편집기 147(+13), 확인 실행 76, 망가뜨려 보기 일곱 + 확인 실행 장면이 화면을 보는지까지 CI로.
+  - 각주와 수식을 합치며 `copyhtml.ts` · `marks.ts`가 부딪혔다 — 둘 다 남겼다(수식 검사가 각주보다 먼저). 합친 편집기 시험 164.
+  - **winget 매니페스트**(PR #30, `windows/winget/`, `make winget`, `.github/workflows/winget.yml`). CI에서 validate · 설치 · `winget list` ·
+    지우기. winget-pkgs에 [#497656](https://github.com/microsoft/winget-pkgs/pull/497656)(0.1.6) — 검증 열 단계 통과, CLA 동의 대기.
+  - 남은 것:
+    - [ ] winget-pkgs PR의 CLA 동의(사람만) → 머지되면 README · 소개 페이지에 `winget install ddiiwoong.Madi`. 그 뒤 판마다
+      `make winget VERSION=x` → winget-pkgs `Update: ddiiwoong.Madi to x`(`docs/releasing.md` 7번).
+    - [ ] Windows: `^`가 앞에 있는 문단의 각주 참조가 서식(HTML) 복사에서 `[^1]`로 남는다 — `markdownLanguage`의 위첨자 문법이
+      `^2[^`를 `Superscript`로 읽어 `Link` 마디가 생기지 않는다(`x^2[^1]`, `$E=mc^2$[^1]`). 화면 · 보이는 대로 복사는 맞다.
+    - [ ] Windows: 미리 보기가 이스케이프의 `\`를 숨기지 않는다(`\$100`, `\*`) — 복사(`copytext.ts` · `copyhtml.ts`)만 뗀다.
+    - [ ] macOS 찾아 바꾸기: 정규식 · 낱말 단위 · 대소문자 가리기, 고른 범위 안에서만, 나란히 보기의 번역본 칸, 블록 편집기(⌥⌘B).
+    - [ ] 원문으로 보이는 표(macOS, 캐럿이 표 안)의 칸에서는 수식이 원문이다 — 열 맞추기가 글자 폭을 잰다.
+    - [ ] 다크 화면의 인라인 수식(macOS 그림 도구가 라이트 고정), 실제 Windows PC에서 수식 · 각주 보기, PDF 안의 수식.
+    - [ ] 각주: 여러 문단짜리 정의(두 판 모두 첫 줄만), 정의 없는 참조의 링크 색(Windows).
+    - [ ] 두 판의 인라인 수식 사례 표를 한 파일로 묶기(지금은 두 시험이 따로 들고 있다).
+  - **Windows판 업데이트가 설치까지**(PR #24, 가지 `windows/auto-update`). 받아서 GitHub의 SHA-256과 견주고, 끌 때 `/VERYSILENT`로
+    설치한다. 업데이트 확인…은 지금 설치 · 끌 때 설치 · 나중에를 묻는다. 설정 `installsUpdatesAutomatically`(기본 켜짐). 설치 파일로 깐
+    마디만(Uninstall 키의 `InstallLocation`) — 압축판 · Store판은 그대로. xunit 66 · 편집기 134 · 확인 실행 72/72(일반 앱 · MSIX),
+    망가뜨려 보기 세 가지에 5개가 빨개졌다. 남은 것: 설치 파일 서명 · winget.
+  - 못 본 것: 실제 사용자 PC에서 끌 때 설치하기, 진짜 새 판을 네트워크로 받기(0.1.7 → 다음 판에서 처음 돈다), 조용한 설치에서의 SmartScreen.
+  - **소개 페이지**(PR #25, `site/`, [ddiiwoong.github.io/madi](https://ddiiwoong.github.io/madi/)). 빌드 없는 정적 페이지를
+    `.github/workflows/pages.yml`이 올린다. 판 배지와 받기 단추는 `releases/latest`에서 읽어 릴리스 때 손댈 것이 없다.
+    한국어 · 영어, 다크 모드, 휴대폰 폭(390px에서 넘침 0).
+
+- **0.1.6 — 표**(2026-12-03, 사용자 — "윈도우에서 표를 볼때 깨진다는 이야기가 있어", 이어서 "머지하고 0.1.6으로 릴리스해줘, macOS에도
+  <br> 줄바꿈 넣어줘").
+  - **Windows 표의 열 너비**(PR #22, 가지 `windows/table-columns`). 열이 많은 표에서 브라우저가 열을 글자 하나 폭까지 좁혀 한국어가
+    음절마다 꺾였다(700px 창의 열 열짜리 표에서 47px — `열10`이 `열 / 1 / 0`). macOS판 `TableGrid`의 규칙(글자 여섯 · 가장 긴 낱말 320px까지)을
+    `core/table.ts` `columnFloors`로 옮기고, 넘치는 표만 가로로 굴린다. 확인 실행 '표'(67/67, 일반 앱 · MSIX).
+  - **표 칸의 `<br>` 줄바꿈 — 두 판 모두**(Windows PR #22, macOS 가지 `mac/table-br`). 규칙은 `MarkdownTable.lineBreaks`(macOS) ·
+    `inlineHtml(…, { lineBreaks })`(Windows) — `<br>` · `<br/>` · `<br />`만, 코드 안 · `\<br>`은 글. 보이는 대로 복사는 빈칸, HTML은 `<br>`.
+    붙여넣기는 칸 안의 `<br>`을 `<br>`로 남겨(전에는 띄어쓰기) 마디에서 복사한 표가 그대로 돌아온다 — 왕복 시험에 그 행을 넣었다.
+  - 못 본 것: 사용자에게 "깨진다"고 알려 준 사람의 실제 문서. 재현한 것은 열이 많은 표의 음절 꺾임과 칸의 `<br>`이다.
+
+- **0.1.5 — macOS판과 Windows판을 한 판으로**(2026-12-03, 사용자 — "맥에 서식 붙여넣기·복사 넣어줘, 윈도우에 그림 붙여넣기·Tab 넣어줘,
+  그 다음에 둘 다 하고 맥 0.1.5로 내줘"). 두 판의 기능 차이를 견준 뒤 매일 부딪히는 것부터 서로 옮겼다. Windows판의 첫 정식 판이다 —
+  같은 릴리스에 설치 파일을 붙여, 미리 보기 판의 새 판 확인도 이 판을 알린다.
+  - **macOS 서식 있는 글 붙여 넣기 · 보이는 대로 복사**(PR #20, 가지 `mac/rich-paste-copy`). Windows판(`richpaste.ts` · `copytext.ts` ·
+    `copyhtml.ts`)과 같은 규칙 · 같은 시험 사례. HTML(없으면 RTF를 AppKit으로 HTML로)을 마크다운으로, `⌥⇧⌘V`는 글만. 라이브 프리뷰의
+    `⌘C` · `⌘X`는 보이는 글과 그 서식의 HTML(RTF는 두지 않는다 — 받는 쪽 `NSTextView`가 HTML을 읽는다), 원본 보기 · 글 파일은 원문.
+    글을 고르면 표식을 펼치지 않는다(블록은 움직이는 끝). HTML 해석은 Core에 직접(`HTMLParsing.swift`) — `XMLDocument`는 빈 대지 ·
+    태그 없는 글에서 던진다(실측, 시험이 붙잡는다). Swift 의존성 0개 그대로. 시험 56개 더해 1095개 통과.
+  - **Windows 그림 붙여넣기 · 끌어놓기 · Tab**(PR #19, 가지 `windows/image-paste-tab`). macOS판 `ImageAttachment` · `ImageImporter` ·
+    `ImagePasteboard` · `StagedImageCleanup` · `ListEditing.indentation`을 옮겼다. 저장하지 않은 문서의 그림은 `%LOCALAPPDATA%\Madi\Pasted
+    Images`에 두었다가 처음 저장할 때 복사하고 링크를 고친다. macOS판과 갈린 한 가지 — 글 줄 바로 아래면 빈 줄을 하나 둔다(Windows판은
+    그림 하나뿐인 단락만 그림으로 그린다). 확인 실행 65/65(일반 앱 · MSIX), 실제 CF_DIB 클립보드 · Ctrl+V · Tab 키.
+  - 못 본 것: 실제 Word · Pages · Excel에서의 붙여넣기와 마디에서 복사한 것을 그 앱들에 붙인 모양(두 판 모두 그 앱들이 싣는 꼴의 표본으로
+    시험), Windows의 손으로 하는 OLE 끌어놓기.
+
+- **Windows판 링크 알아보기**(2026-11-29, 사용자 — "링크 부분은 마우스오버했을때 링크로 인식되게 해줬으면 좋겠어"). 가지 `windows/link-hover`.
+  링크에 마우스를 올리면 밑줄이 진해지고 주소와 "Ctrl+클릭하여 링크 열기"가 뜬다(`title` — 글 · 표 칸 · 메타데이터 카드). Ctrl을 누르고 있으면
+  손 모양(`body.md-ctrl` — 키와 마우스의 Ctrl로). 그냥 누르면 캐럿 — Word와 같은 약속이고 macOS판의 ⌘클릭과 같은 자리. 고치며 찾은 것: 글 속의
+  맨 주소(`https://…` · `www.…` · 메일 주소)는 GFM이 링크로 읽는데 마디는 밑줄도 Ctrl+클릭도 없었다 — 이제 링크(`core/marks.ts` `linkTarget`,
+  `editor/preview.ts` `linkAtState`). 시험: Node 둘 더 · 인라인 HTML의 title, 확인 실행(진짜 마우스 · Ctrl). 못 본 것: VM의 실제 말풍선.
+  - **말풍선은 뺐다**(2026-11-30, 0.1.4-windows.7을 써 보고 — "말풍선까지는 필요없는데..."). 가지 `windows/link-no-tooltip`. 밑줄이 진해지는
+    것과 Ctrl의 손 모양만 남는다. 확인 실행은 이제 링크에 `title`이 없는지 본다.
+- **Windows판 원본 보기 글꼴 통일**(2026-11-29, 사용자 — "편집용 뷰어용 두개의 글꼴이 너무 이질적이라 줄간격도 다르게 보임", 고른 것:
+  "원본 보기도 Pretendard로 통일해줘"). 가지 `windows/source-font`. 마크다운의 원본 보기를 본문 글꼴 · 크기 · 줄 높이로, 코드 블록 · 인라인
+  코드만 고정폭(`editor/sourcecode.ts` — 원본 보기에서는 라이브 프리뷰가 꺼져 코드 자리를 따로 단다), 코드 줄의 높이는 본문 줄과 같은 화소.
+  `.txt` · `.log`의 원본 보기는 고정폭 그대로(`md-mono`). 코드 글꼴 다음에 Pretendard를 두어 코드 안 한글도 같은 글꼴. 헤드리스 Chrome에서
+  잼: 라이브 프리뷰 본문 줄 24.3px, 원본 보기는 본문 · 코드 줄 모두 24.3px(전에는 14px × 1.62 = 22.7px — 설정에서 셈). 확인 실행이 두 보기의 글꼴 · 줄 높이와 로그의 고정폭을
+  본다. 못 본 것: VM의 실제 화면. macOS판은 바꾸지 않았다.
 - **Windows판 보이는 대로 복사**(2026-11-29, 사용자 — "여전히 뷰 상태에서는 복사하면 ` 이나 # 같은 문자열도 모두 복사되는데 이것들을 없애
   달라는거임 / 편집모드에서만 복사되게 하고 뷰어모드에서는 그냥 실제 문자만 보이면서, 문자만 복사되게 해줘"). 가지 `windows/copy-what-you-see`.
   - 두 가지가 겹쳐 있었다. 글을 고르면 고른 줄이 모두 원문으로 펼쳐져 `**` · `#`가 보였고(캐럿 줄 규칙이 선택에도 쓰였다), 복사는 마크다운
@@ -1319,10 +1414,8 @@ Constants.Limits.maxCorrectionCharacters = 1500   (이보다 길면 Sogon은 교
 명시적 실행에만 전송).
 
 ### 작은 것들
-- [ ] **인라인 `$…$` 수식.** 블록 수식(`$$`, ```` ```math ````)만 그린다(아래 '렌더링'). 글 사이에 낀
-      수식은 그림의 가로 자리를 잡아야 해서 인라인 그림과 같은 문제다 — 지금은 원문 그대로 둔다.
-      `$`가 돈 표기(`$5`)와 부딪히지 않게 여는 `$` 뒤와 닫는 `$` 앞이 공백이 아니어야 하는 규칙
-      (pandoc·KaTeX auto-render와 같은 쪽)부터 정한다.
+- [x] **인라인 `$…$` 수식**(0.1.7, 위 '끝난 것'). 규칙은 pandoc `tex_math_dollars`와 GitHub 쪽 — 여는 `$` 뒤와 닫는 `$` 앞이
+      공백이 아니고, 닫는 `$` 뒤가 숫자면 닫지 않는다(`$5`와 부딪히지 않게).
 - [ ] **블록 편집기(⌥⌘B)가 기본 편집기를 따라오지 않는 것들.** 글꼴 설정(본문·제목·코드 — 크기만
       따른다), 다이어그램·수식 그림, 표 격자, 인용 막대, 체크박스 상자, 목록의 점과 구분선. 블록 편집기를 단계 2로 밀지
       정한 뒤에 할 일이다('결정이 필요한 것').

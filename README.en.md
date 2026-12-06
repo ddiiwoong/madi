@@ -5,11 +5,11 @@
 A native macOS Markdown editor. **You edit the screen you are reading** — there is no
 separate source pane and preview pane; the rendered document is the thing you edit.
 
-![One Madi window. Only the second line, where the caret is, shows its ** and backtick markers, dimmed; every other line is drawn as a document — a heading, a checklist drawn as boxes, italic and strikethrough, a quote with a bar, a table drawn as a grid, and a syntax-highlighted Swift code block](docs/images/live-preview.png)
+![One Madi window. Only the second line, where the caret is, shows its ** and backtick markers, dimmed; every other line is drawn as a document — a heading, a checklist drawn as boxes, italic and strikethrough, a quote with a bar, a table drawn as a grid, and a syntax-highlighted Swift code block](docs/images/en/live-preview.png)
 
 Only the line with the caret (the second line above) shows markers such as `**` and `` ` ``,
 dimmed; every other line is drawn like a document. Press `⌘E` and the same document appears as
-[plain source](docs/images/source-view.png) — that source is what gets saved, byte for byte.
+[plain source](docs/images/en/source-view.png) — that source is what gets saved, byte for byte.
 The pictures are drawn by the real editor with `make screenshots` (2026-10-30).
 
 **Madi** (마디) is a native Korean word for a joint or a segment — the same word as in
@@ -30,13 +30,15 @@ web view that draws Mermaid and KaTeX (Mermaid 12.2.0, KaTeX 0.19.1 — both MIT
 [list and licenses](Sources/Madi/Resources/Diagrams/README.md), Korean).
 How to build, test and contribute: [docs/building.md](docs/building.md) (Korean).
 
-> **Install: 0.1.4** (2026-11-21). Download the DMG from
+> **Install: 0.1.8** (2026-12-06). Download the DMG from
 > [Releases](https://github.com/ddiiwoong/madi/releases/latest), open it and drag Madi into
 > Applications. It is signed and notarized, so it opens without a warning. Later versions install
 > themselves (Madi ▸ Check for Updates…). With Homebrew:
 > `brew install --cask ddiiwoong/tap/madi`. You can also build it yourself (`make build` signs
 > ad-hoc, so that copy runs only on the Mac that built it). Changes are in
 > [CHANGELOG.md](CHANGELOG.md) and the release steps in [releasing](docs/releasing.md) (both Korean).
+> **Windows**: the same release carries `Madi-<version>-windows-x64-setup.exe` — see
+> [the Windows notes](windows/README.md) (Korean).
 
 > **The interface is in English and Korean.** Madi follows the system language; you can also
 > pick one in Settings ▸ General ▸ Language (it applies the next time you open Madi). The
@@ -67,6 +69,7 @@ The full list and every shortcut are in [docs/features.md](docs/features.md) (Ko
 | | |
 |---|---|
 | Editing | Live preview ↔ Markdown source toggle (`⌘E`), syntax highlighting for 11 languages, table column alignment, inline images, Mermaid diagram and KaTeX math blocks |
+| Clipboard | Paste formatted text from Word, Hangul, Google Docs, Pages, web pages and Excel as Markdown (`⌘V`; `⌥⇧⌘V` pastes plain text), and copy what you see in live preview — visible text without the hidden markers, plus HTML carrying the formatting |
 | Fonts & themes | Separate body, heading and code fonts (View ▸ Fonts…), free Korean recommendations at the top (missing ones link to their download page with “Get…”), a live preview. Five color themes (Default · Paper · GitHub · Solarized · High Contrast, each light and dark) — PDFs always print on white |
 | Find | In-document search (`⌘F`), match count and stepping (`⌘G`) |
 | Navigation | Outline · recent documents · file browser sidebar (each toggles) |
@@ -96,10 +99,10 @@ Stated plainly. The background and plans are in [TODO.md](TODO.md) (Korean).
   hasn't been decided. The Settings ▸ AI Proofreading tab, which only kept API keys for it, is
   hidden until proofreading exists. Keys stored there up to 0.1.4 stay in the keychain — remove
   them in Keychain Access (`마디 — <service> API 키`).
-- **Diagrams and math are drawn for blocks only.** ```` ```mermaid ````, ```` ```math ```` and
-  `$$` blocks become pictures; inline `$…$` stays as source. The pictures are view-only: to change
-  one, put the caret inside the block and edit its source. The block editor (experimental) does
-  not draw them.
+- **Drawn diagrams and math are view-only.** ```` ```mermaid ````, ```` ```math ```` and `$$`
+  blocks become pictures, and inline `$…$` is typeset inside the line. To change one, put the
+  caret on that line (inside the block, for a block) and edit its source. The block editor
+  (experimental) does not draw them.
 - **The interface comes in English and Korean only.** On a system whose language list has
   neither, Madi opens in Korean; choose English in Settings ▸ General ▸ Language.
 - **Images in the middle of a line stay as source.** Only an image that has a line to itself

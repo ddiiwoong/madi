@@ -31,6 +31,11 @@ export interface Settings {
   /** 켤 때 하루 한 번 GitHub에 새 판을 묻는다. 기본 켜짐(macOS판 — 2026-11-09 사용자가 골랐다). 보내는 것은 판을 묻는 GET 하나. */
   checksForUpdates: boolean;
   /**
+   * 찾은 새 판을 묻지 않고 받아 두었다가 마디를 끌 때 조용히 설치한다. 기본 켜짐(macOS판 `installsUpdatesAutomatically`와 같다).
+   * 껍데기의 `Updates.cs`가 읽는다 — 새 판 확인을 끄면 이것도 하지 않는다.
+   */
+  installsUpdatesAutomatically: boolean;
+  /**
    * 제목 막대 아래의 메뉴 막대(파일 · 편집 · 서식 · 보기 · 도구 · 도움말과 서식 단추 — 껍데기의 `MenuBar.cs`). 기본 꺼짐 — 메뉴는 제목 막대의
    * `…`에 다 있다(2026-11-26 사용자 — "기본값은 현재 처럼 하고, 옵션을 키면 메뉴바가 보이게"). 켜면 Alt · Alt+글자가 그 메뉴를 연다.
    */
@@ -53,6 +58,7 @@ export const defaultSettings: Settings = {
   printOrientation: "portrait",
   printPaper: "system",
   checksForUpdates: true,
+  installsUpdatesAutomatically: true,
   showsMenuBar: false,
 };
 
@@ -88,6 +94,7 @@ export function normalizeSettings(raw: unknown): Settings {
     printPaper: pick("printPaper", ["system", "a4", "letter"] as const, defaultSettings.printPaper),
     // 끄는 것만 받는다 — 깨진 값이 확인을 끄지 않게(기본이 켜짐).
     checksForUpdates: value.checksForUpdates !== false,
+    installsUpdatesAutomatically: value.installsUpdatesAutomatically !== false,
     showsMenuBar: value.showsMenuBar === true,
   };
 }
@@ -107,7 +114,8 @@ export function cssVariables(settings: Settings, dark: boolean): Record<string, 
   const body = settings.bodyFont ? `${quote(settings.bodyFont)}, ` : "";
   const code = settings.codeFont ? `${quote(settings.codeFont)}, ` : "";
   variables["--md-font-body"] = `${body}"Pretendard", "Malgun Gothic", sans-serif`;
-  variables["--md-font-code"] = `${code}"IBM Plex Mono", Consolas, monospace`;
+  // 고정폭 글꼴들에는 한글이 없다 — 코드 안의 한글(주석 · 글)은 Windows가 고른 다른 글꼴이 아니라 본문의 Pretendard로.
+  variables["--md-font-code"] = `${code}"IBM Plex Mono", Consolas, "Pretendard", "Malgun Gothic", monospace`;
   variables["--md-size"] = `${settings.bodySize}px`;
   variables["--md-line-height"] = (1.2 + lineSpacingScale[settings.lineSpacing]).toFixed(2);
   const multiple = widthMultiple[settings.documentWidth];

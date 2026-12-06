@@ -10,6 +10,7 @@ import type { LineSeparator } from "../core/lines.ts";
 import { livePreview } from "./preview.ts";
 import { blockEnv, renderedBlockField, type BlockEnv } from "./blocks.ts";
 import { codeLanguageFor } from "./codelang.ts";
+import { sourceCodeFont } from "./sourcecode.ts";
 
 export interface Mode {
   kind: FileKind;
@@ -25,6 +26,21 @@ const language = new Compartment();
 const preview = new Compartment();
 const readOnly = new Compartment();
 const classes = new Compartment();
+/**
+ * 오래 걸리는 일이 도는 동안 편집을 막는다 — 지금은 번역뿐이다(`editor/translating.ts`).
+ *
+ * 왜 따로 두는가: 보기 꼴의 읽기 전용(`따라 보기`)과 겹치면 번역이 끝날 때 그 꼴을 되돌려 버린다. macOS판도 번역 중에는
+ * 편집을 막는다 — 제자리 번역은 **시작할 때 잡은 범위**에 쓰므로, 그동안 글이 바뀌면 다른 자리에 쓴다.
+ */
+const busy = new Compartment();
+
+export function reconfigureBusy(busy2: boolean): StateEffect<unknown> {
+  return busy.reconfigure(busyExtension(busy2));
+}
+
+function busyExtension(value: boolean): Extension {
+  return value ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : [];
+}
 /** 설정에서 오는 것 — 다크(CodeMirror의 기본 색 · Mermaid 테마), 원격 그림, 앞머리 접기. */
 const environment = new Compartment();
 
@@ -48,11 +64,13 @@ function parts(mode: Mode) {
     separator: EditorState.lineSeparator.of(mode.separator),
     // 코드 블록 안은 그 언어로 다시 읽는다(문법 색 — 꾸러미는 처음 보일 때 싣는다).
     language: usesMarkdown ? markdown({ base: markdownLanguage, codeLanguages: codeLanguageFor }) : [],
-    // 블록 그림(표 · 다이어그램 · 수식 · 그림 · 앞머리)도 라이브 프리뷰의 일이다 — 원본 보기에서는 쓴 그대로.
-    preview: mode.source ? [] : [livePreview, renderedBlockField],
+    // 블록 그림(표 · 다이어그램 · 수식 · 그림 · 앞머리)도 라이브 프리뷰의 일이다 — 원본 보기에서는 쓴 그대로. 마크다운의 원본 보기는
+    // 본문 글꼴 그대로, 코드 자리만 고정폭(`sourcecode.ts`).
+    preview: mode.source ? (mode.kind === "markdown" ? [sourceCodeFont] : []) : [livePreview, renderedBlockField],
     readOnly: [EditorState.readOnly.of(mode.follow), EditorView.editable.of(!mode.follow)],
     classes: EditorView.editorAttributes.of({
-      class: [mode.source ? "md-source" : "", fitsWindow(mode) ? "md-wide" : "", mode.follow ? "md-follow" : ""]
+      // 글 파일(.txt · .log)의 원본 보기는 고정폭 — 로그는 열이 맞아야 읽힌다. 마크다운의 원본 보기는 본문 글꼴(`md-mono`가 없다).
+      class: [mode.source ? "md-source" : "", fitsWindow(mode) ? "md-wide md-mono" : "", mode.follow ? "md-follow" : ""]
         .filter(Boolean).join(" "),
     }),
   };
@@ -67,6 +85,7 @@ export function modeExtensions(mode: Mode, env: BlockEnv): Extension[] {
     preview.of(p.preview),
     readOnly.of(p.readOnly),
     classes.of(p.classes),
+    busy.of(busyExtension(false)),
   ];
 }
 
@@ -123,7 +142,13 @@ export const look = EditorView.theme({
     { backgroundColor: v("selection") },
   ".cm-placeholder": { color: v("dim") },
   "&.md-wide .cm-content": { padding: "20px 32px 35vh" },
-  "&.md-source .cm-scroller": { fontFamily: v("font-code"), fontSize: `calc(${v("size")} - 1px)` },
+  "&.md-mono .cm-scroller": { fontFamily: v("font-code"), fontSize: `calc(${v("size")} - 1px)` },
+  // 마크다운의 원본 보기 — 본문은 라이브 프리뷰와 같은 글꼴 · 크기 · 줄 높이, 코드만 고정폭. 코드 줄의 높이는 본문 줄과 같은 화소로
+  // (글자가 작아도 줄 간격이 바뀌지 않게).
+  "&.md-source .cm-md-src-code": {
+    fontFamily: v("font-code"), fontSize: `calc(${v("size")} - 1px)`, lineHeight: `calc(${v("size")} * ${v("line-height")})`,
+  },
+  "&.md-source .cm-md-src-icode": { fontFamily: v("font-code"), fontSize: "0.92em" },
   // 제목 — 크게, 자간을 조금 좁혀서. 위 여백이 단락을 나눈다(빈 줄 하나 위에 더).
   ".cm-md-line-h1": { fontSize: "2em", fontWeight: "700", lineHeight: "1.25", letterSpacing: "-0.022em", padding: "0.5em 2px 0.1em" },
   ".cm-md-line-h2": { fontSize: "1.5em", fontWeight: "700", lineHeight: "1.3", letterSpacing: "-0.016em", padding: "0.75em 2px 0.05em" },
@@ -138,6 +163,8 @@ export const look = EditorView.theme({
     fontFamily: v("font-code"), fontSize: "0.86em", color: v("code-text"), background: v("code-background"),
     borderRadius: "5px", padding: "0.12em 0.38em",
   },
+  // 마우스를 올리면 밑줄을 진하게 — 링크라는 것이 바로 보이게(주소는 조금 뒤 말풍선으로).
+  ".cm-md-link:hover": { textDecorationColor: v("link") },
   ".cm-md-link": {
     color: v("link"), textDecoration: "underline", textUnderlineOffset: "3px", textDecorationThickness: "1px",
     textDecorationColor: `color-mix(in srgb, ${v("link")} 45%, transparent)`,
@@ -165,6 +192,10 @@ export const look = EditorView.theme({
   [lastOf(".cm-md-line-frontmatter")]: { borderBottomLeftRadius: "10px", borderBottomRightRadius: "10px", paddingBottom: "8px" },
   // 문법 색도 마크다운의 것이라 끈다 — `key: 값` 줄 밑의 `---`를 제목 밑줄로 읽어 줄들이 굵게, `  - 항목`의 `-`가 흐리게 칠해졌다.
   ".cm-md-line-frontmatter span": { fontWeight: "inherit", fontStyle: "inherit", color: "inherit", textDecoration: "inherit" },
+  // 각주 라벨 — 그 자리 글꼴의 작은 위첨자, 링크 색(macOS판 `footnoteAttributes`: 0.72배 크기, 본문 크기의 0.36배 올림 = 제 크기의 0.5배).
+  // 제목 안의 각주는 제목 크기를 따른다(`em`이라 저절로). 정의 줄의 라벨은 뒤에 숨을 조금 두어 각주 글과 붙지 않게.
+  ".cm-md-footnote": { fontSize: "0.72em", verticalAlign: "0.5em", lineHeight: "0", color: v("link") },
+  ".cm-md-footnote-definition": { paddingRight: "0.35em" },
   ".cm-md-bullet": { display: "inline-block", minWidth: "0.9em", fontSize: "0.5em", verticalAlign: "0.3em", color: v("text") },
   ".cm-md-rule": { display: "inline-block", width: "100%", borderTop: `1px solid ${v("rule")}`, verticalAlign: "middle" },
   // 할 일 — 조용한 둥근 상자. 끝낸 일은 회색 체크(글은 흐리게 긋는다 — macOS판과 같은 규칙).

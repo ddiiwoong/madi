@@ -86,6 +86,22 @@ button { font-family: var(--md-font-body); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.error { background: var(--md-caution); color: #fff; white-space: normal; cursor: pointer; }
 
+/* 번역 중에 뜨는 작은 창(`src/editor/translating.ts`) — 아래 가운데, 알림과 같은 자리. 번역 중에는 편집이 막혀 있다. */
+#translating {
+  position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 7;
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px;
+  background: var(--md-background); color: var(--md-text);
+  border: 1px solid color-mix(in srgb, var(--md-text) 12%, var(--md-background));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 20%), 0 1px 3px rgb(0 0 0 / 8%);
+}
+#translating .translating-text { white-space: nowrap; }
+#translating progress { width: 180px; height: 6px; }
+#translating button {
+  border: 1px solid color-mix(in srgb, var(--md-text) 16%, var(--md-background)); border-radius: 8px;
+  padding: 3px 10px; background: none; color: inherit; cursor: pointer; font: inherit;
+}
+#translating button:hover { background: color-mix(in srgb, var(--md-text) 8%, var(--md-background)); }
+
 /* 서식 막대(`src/editor/formatbar.ts`) — 고른 글 위에 뜨는 둥근 막대. */
 #formatbar {
   position: absolute; z-index: 8; display: flex; align-items: center; gap: 1px; padding: 4px;
@@ -144,6 +160,15 @@ pre.md-block-error {
 }
 .md-mermaid svg { max-width: 100%; height: auto; }
 .md-math .katex-display { margin: 0.4em 0; }
+
+/*
+ * 글 안의 수식 `$…$`(`src/editor/inlinemath.ts` · 표 칸은 `src/core/inline.ts`) — 둘레 글줄에 앉는다. KaTeX는 제 스타일시트에서
+ * `.katex { font-size: 1.21em }`을 두는데(블록 수식은 그만큼 커도 된다), 글 안에서는 둘레 본문과 같은 크기여야 글줄이 들쑥날쑥하지
+ * 않는다. 그리는 동안과 못 그렸을 때는 원문(`$x^2$`)이 그대로 보인다 — 못 그린 것만 눈에 띄게 칠한다.
+ */
+.md-inline-math { cursor: text; }
+.md-inline-math .katex { font-size: 1em; }
+.md-inline-math[data-state="error"] { color: var(--md-caution); }
 .md-image img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
 .md-image-note {
   display: inline-block; padding: 8px 12px; border: 1px dashed var(--md-rule); border-radius: 8px;
@@ -151,7 +176,9 @@ pre.md-block-error {
 }
 
 /* 표 — 둥근 테두리 안에 칸, 머리는 옅게 칠한다. 글 폭을 다 쓰고, 넓으면 옆으로 굴린다. */
-.md-table-scroll { overflow-x: auto; border-radius: 10px; }
+/* contain: inline-size — 그릇의 폭이 표에 따라 커지지 않게. 없으면 열의 좁아질 한(min-width)이 글 칸(.cm-content, flex 항목)까지 밀어
+   창보다 넓어졌다(700px 창에서 968px) — 넘치는 표는 그릇 안에서 굴러야 한다. */
+.md-table-scroll { overflow-x: auto; border-radius: 10px; contain: inline-size; }
 .md-table table {
   border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 0.95em; line-height: 1.5;
   border: 1px solid var(--md-table-line); border-radius: 10px; overflow: hidden;
@@ -159,7 +186,15 @@ pre.md-block-error {
 .md-table th, .md-table td {
   border-right: 1px solid var(--md-table-line); border-bottom: 1px solid var(--md-table-line);
   padding: 9px 16px; vertical-align: top; text-align: left;
+  /* 한국어는 낱말째 줄을 바꾸고(음절마다 꺾지 않는다), 열보다 긴 낱말(주소)만 칸 안에서 꺾는다. 열이 좁아질 수 있는 한은 머리 칸의
+     min-width(`editor/blocks.ts` fitColumns) — macOS판 TableGrid와 같은 규칙. */
+  word-break: keep-all; overflow-wrap: anywhere;
 }
+/* fitColumns가 재는 동안만 — 제 폭(칸의 글을 한 줄로)과 가장 좁은 폭(낱말을 꺾지 않고). */
+.md-table table.md-measure-natural { width: max-content; min-width: 0; }
+.md-table table.md-measure-natural :is(th, td) { white-space: nowrap; min-width: 0 !important; }
+.md-table table.md-measure-words { width: min-content; min-width: 0; }
+.md-table table.md-measure-words :is(th, td) { overflow-wrap: normal; min-width: 0 !important; }
 .md-table th:last-child, .md-table td:last-child { border-right: 0; }
 .md-table tbody tr:last-child td { border-bottom: 0; }
 .md-table th { background: var(--md-table-header-background); font-weight: 700; }
@@ -182,6 +217,9 @@ pre.md-block-error {
 .md-chip-more { border: 0; background: none; padding: 0; font: 600 0.9em var(--md-font-body); color: var(--md-link); cursor: pointer; }
 .md-block code { font-family: var(--md-font-code); font-size: 0.88em; background: var(--md-code-background); border-radius: 5px; padding: 0.1em 0.35em; }
 .md-block a[data-url] { color: var(--md-link); text-decoration: underline; text-underline-offset: 3px; }
+/* Ctrl을 누르고 있으면 링크 위에서 손 모양 — 누르면 연다(그냥 누르면 캐럿을 놓는다 — Word와 같다). `body.md-ctrl`은 main.ts가 단다.
+   각주 라벨도 같다 — 거기서는 브라우저가 아니라 그 각주의 정의 · 첫 참조로 간다. */
+body.md-ctrl .cm-md-link, body.md-ctrl a[data-url], body.md-ctrl .cm-md-footnote { cursor: pointer; }
 
 /* MARK: 고르는 칸 — 빠른 열기 · 명령 팔레트 · 글꼴(`src/editor/picker.ts`) */
 #picker {
@@ -210,11 +248,13 @@ pre.md-block-error {
   :root { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   html, body { height: auto !important; overflow: visible !important; background: #fff; }
   #app, #body { display: block !important; height: auto !important; }
-  #band, #outline, #picker, .pill, #toast, #formatbar, #formatbar-headings, #codecopy { display: none !important; }
+  #band, #outline, #picker, .pill, #toast, #formatbar, #formatbar-headings, #codecopy, #translating { display: none !important; }
   #editor .cm-editor { height: auto !important; }
   #editor .cm-scroller { overflow: visible !important; height: auto !important; }
   #editor .cm-content { padding: 0 !important; }
   .cm-cursorLayer, .cm-selectionLayer, .cm-panels, .cm-gutters { display: none !important; }
   .md-block { break-inside: avoid; }
   .md-table-scroll { overflow: visible !important; }
+  /* 종이는 굴릴 수 없다 — 열의 좁아질 한을 풀어 표가 종이 폭에 들게(macOS판도 PDF · 프린트는 글 칸에 맞춘다). */
+  .md-table :is(th, td) { min-width: 0 !important; }
 }

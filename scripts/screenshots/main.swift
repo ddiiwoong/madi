@@ -23,7 +23,7 @@ let diagrams = DiagramRenderer(resources: URL(fileURLWithPath: "Sources/Madi/Res
 
 @MainActor
 func render(_ name: String, source: String, width: CGFloat, codeView: Bool, caretOn needle: String?,
-            expectsPictures: Int = 0) {
+            expectsPictures: Int = 0, expectsInlineMath: Int = 0) {
     let text = try! String(contentsOfFile: source, encoding: .utf8)
     let window = NSWindow(contentRect: NSRect(x: -20000, y: 0, width: width, height: 600),
                           styleMask: [.titled], backing: .buffered, defer: false)
@@ -46,12 +46,20 @@ func render(_ name: String, source: String, width: CGFloat, codeView: Bool, care
     }
     // 그림은 웹뷰에서 나중에 온다. 다 올 때까지 런루프를 돌린다(20초에서 포기한다).
     let deadline = Date().addingTimeInterval(20)
-    while editor.renderedImageCount < expectsPictures, Date() < deadline {
+    while editor.renderedImageCount < expectsPictures
+        || editor.renderedInlineMathCount < expectsInlineMath, Date() < deadline {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
     guard editor.renderedImageCount >= expectsPictures else {
         FileHandle.standardError.write("\(name): 그림 \(expectsPictures)개 중 \(editor.renderedImageCount)개만 왔습니다\n"
             .data(using: .utf8)!)
+        exit(1)
+    }
+    guard editor.renderedInlineMathCount >= expectsInlineMath else {
+        FileHandle.standardError.write("""
+            \(name): 글줄 안의 수식 \(expectsInlineMath)개 중 \(editor.renderedInlineMathCount)개만 왔습니다
+
+            """.data(using: .utf8)!)
         exit(1)
     }
     let textView = editor.textView
@@ -71,7 +79,15 @@ func render(_ name: String, source: String, width: CGFloat, codeView: Bool, care
     print(name, "\(Int(bounds.width))x\(Int(bounds.height))pt")
 }
 
-render("live-preview.png", source: source, width: 720, codeView: false, caretOn: "보는 화면에서")
+/// 첫 문단 줄 — 캐럿을 둘 곳. 샘플의 언어(`docs/images/sample.md`, `docs/images/en/sample.md`)와 상관없이 같은 자리다.
+func firstParagraphLine(_ path: String) -> String {
+    let text = try! String(contentsOfFile: path, encoding: .utf8)
+    return String(text.split(separator: "\n").first {
+        !$0.hasPrefix("#") && !$0.trimmingCharacters(in: .whitespaces).isEmpty
+    }!)
+}
+
+render("live-preview.png", source: source, width: 720, codeView: false, caretOn: firstParagraphLine(source))
 render("source-view.png", source: source, width: 720, codeView: true, caretOn: nil)
 // 구문 강조는 따로 — 세 언어를 한 장에. 같은 폴더의 `highlight.md`를 그린다.
 let highlight = URL(fileURLWithPath: source).deletingLastPathComponent()
@@ -80,4 +96,5 @@ render("highlight.png", source: highlight, width: 560, codeView: false, caretOn:
 // 다이어그램과 수식 — 숨은 웹뷰가 그린 그림이 들어간다.
 let diagramSample = URL(fileURLWithPath: source).deletingLastPathComponent()
     .appendingPathComponent("diagrams.md").path
-render("diagrams.png", source: diagramSample, width: 640, codeView: false, caretOn: nil, expectsPictures: 2)
+render("diagrams.png", source: diagramSample, width: 640, codeView: false, caretOn: nil,
+       expectsPictures: 2, expectsInlineMath: 3)

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madi (마디) | A Markdown editor you edit where you read</title>
+<meta name="description" content="A Markdown editor for macOS and Windows. Only the line with the caret shows its markup; everything else is drawn as a document. What gets saved is exactly the Markdown you wrote. Free, open source (MIT).">
+<link rel="canonical" href="https://ddiiwoong.github.io/madi/en.html">
+<link rel="alternate" hreflang="ko" href="https://ddiiwoong.github.io/madi/">
+<link rel="alternate" hreflang="en" href="https://ddiiwoong.github.io/madi/en.html">
+<link rel="alternate" hreflang="x-default" href="https://ddiiwoong.github.io/madi/en.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Madi">
+<meta property="og:url" content="https://ddiiwoong.github.io/madi/en.html">
+<meta property="og:title" content="Madi (마디) | A Markdown editor you edit where you read">
+<meta property="og:description" content="Only the line with the caret shows its markup; the rest is drawn as a document. macOS and Windows, free, open source.">
+<meta property="og:image" content="https://ddiiwoong.github.io/madi/og-en.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Madi app icon and the line: a Markdown editor you edit where you read">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="wrap top">
+  <a class="brand" href="en.html"><img src="icon.png" alt="">Madi</a>
+  <nav aria-label="Language and links">
+    <a href="./">한국어</a>
+    <a href="en.html" aria-current="page">English</a>
+    <a href="https://github.com/ddiiwoong/madi">GitHub</a>
+  </nav>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="icon" src="icon.png" alt="Madi app icon">
+    <h1><span class="hash" aria-hidden="true">#</span>Madi</h1>
+    <p class="tagline">A Markdown editor you edit where you read</p>
+    <p class="sub">There is no separate source pane and preview pane. Only the line with the caret shows markers such as <code>**</code> and <code>#</code>; every other line is drawn as a document. What gets saved is always the Markdown you wrote.</p>
+    <div class="badges">
+      <span class="badge" id="version-badge">Latest</span>
+      <span class="badge">macOS 14+</span>
+      <span class="badge">Windows 10 · 11</span>
+      <span class="badge">Free · open source (MIT)</span>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" id="dl-mac" href="https://github.com/ddiiwoong/madi/releases/latest">Download for macOS<small>DMG · Apple silicon · Intel</small></a>
+      <a class="btn" id="dl-win" href="https://github.com/ddiiwoong/madi/releases/latest">Download for Windows<small>Installer · x64</small></a>
+    </div>
+    <div class="install-line">
+      <code class="cmd" id="brew-cmd">brew install --cask ddiiwoong/tap/madi</code>
+      <button class="copy-btn" type="button" data-copy="brew-cmd" data-copied="Copied" hidden>Copy</button>
+    </div>
+    <p class="small">Public releases, no sign-in needed. The macOS app is signed with a Developer ID and notarized by Apple.</p>
+    <figure class="showcase">
+      <img class="shot" src="images/en/macos-live-preview.png" width="1440" height="1497"
+           alt="The Madi editor. Only the second line, which holds the caret, shows faint asterisks and backticks; the other lines are drawn as a heading, check boxes, a quote bar, a grid table and a highlighted code block">
+      <figcaption>Only the caret's line shows its source. Drawn by the real editor.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2><span class="mark" aria-hidden="true">#</span>Saved exactly as written</h2>
+      <p>Madi never converts your document into a model and writes it back. The view only decorates the source, so <strong>opening and saving a file never changes it.</strong></p>
+      <p>Press <kbd>⌘E</kbd> (Windows <kbd>Ctrl+E</kbd>) for the source view, which shows exactly what you wrote.</p>
+    </div>
+    <figure>
+      <img class="shot" src="images/en/macos-source-view.png" width="1440" height="1188" loading="lazy"
+           alt="The same document in source view, with every asterisk, hash, backtick and table bar visible">
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split reverse">
+    <div>
+      <h2><span class="mark" aria-hidden="true">#</span>Tables, diagrams, math</h2>
+      <p>Tables become grids that wrap inside their cells, and only a table too wide for the page scrolls sideways. <code>```mermaid</code> diagrams and <code>$$</code> math (KaTeX) blocks become pictures, and inline <code>$…$</code> is typeset inside the line.</p>
+      <p>To edit one, put the caret in it. It turns back into source.</p>
+    </div>
+    <figure>
+      <img class="shot" src="images/en/macos-diagrams.png" width="1246" height="1234" loading="lazy"
+           alt="A document with a Mermaid flowchart, a Gaussian integral and math typeset inside a line">
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>While you write</h2>
+    <p class="lead">You don't have to memorize Markdown, and formatting survives the trip to and from other apps.</p>
+    <div class="grid">
+      <div class="card"><h3>Format bar and shortcuts</h3><p>Select text and a format bar appears. Bold, italic, code, links, lists and tables from a button or a key like <kbd>⌘B</kbd>; press again to remove.</p></div>
+      <div class="card"><h3>Paste with formatting</h3><p>Text copied from Word, Google Docs, web pages or Excel comes in as Markdown, with headings, lists, tables and links intact.</p></div>
+      <div class="card"><h3>Copy what you see</h3><p>Copying puts the text without markers and its formatting on the clipboard. Notepad gets plain text; Word and mail get bold and tables.</p></div>
+      <div class="card"><h3>Paste images</h3><p>Paste a screenshot or drop an image file and Madi saves it in a <code>DocumentName.assets</code> folder next to the document and links it in place.</p></div>
+      <div class="card"><h3>Lists that continue</h3><p><kbd>Enter</kbd> continues lists, quotes and to-dos; <kbd>Tab</kbd> indents. Click a check box to toggle it.</p></div>
+      <div class="card"><h3>Find, outline, quick open</h3><p>In-document search and replace, an outline from headings, quick open over recent files and the current folder, and a command palette for everything.</p></div>
+      <div class="card"><h3>Follow logs</h3><p>Files changed elsewhere reload by themselves. <code>.log</code> files follow the end; if you have unsaved edits, Madi asks instead of mixing them.</p></div>
+      <div class="card"><h3>Themes, fonts, PDF</h3><p>Eight themes (light and dark), body and code font choices, Pretendard bundled. PDF and print always come out on white paper.</p></div>
+      <div class="card"><h3><code>madi://</code> links</h3><p>Open a document at a line, start a new note or append to one from Shortcuts, a shell or another app. Appending asks first.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>On Windows too</h2>
+    <p class="lead">The Windows app is built separately to the same rules: live preview, tables and diagrams, rich paste and copy, images and themes behave as on macOS. Like Notepad, it has a menu bar you can turn on or off. It translates on the device too (Korean ↔ English). An English interface is macOS-only for now: the macOS app follows your system language (English or Korean), while the Windows app's menus and labels are in Korean.</p>
+    <figure>
+      <picture>
+        <source srcset="images/en/windows-dark.png" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="images/en/windows.png" width="1366" height="768" loading="lazy"
+             alt="Madi on Windows, with an outline on the left and a document showing a metadata card, a note box, a to-do list and a table">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>Translation</h2>
+    <p class="lead">No key, and it runs <strong>on your computer</strong>, so the document never leaves it. Code, links and emphasis are kept; only the text is translated.</p>
+    <ul class="lead-list">
+      <li><strong>macOS</strong> — Korean and more than 20 languages with Apple Translation, with source and translation side by side in one window. Requires macOS 26 or later.</li>
+      <li><strong>Windows</strong> — Korean ↔ English with the translation engine Firefox uses (Bergamot). The first time you translate in a direction, Madi asks and downloads the model once (about 66 MB).</li>
+    </ul>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>Install</h2>
+    <div class="table-wrap">
+      <table>
+        <tr><th></th><th>macOS</th><th>Windows</th></tr>
+        <tr><td>Get it</td><td>Open the DMG from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a> and drag Madi into Applications. Or <code>brew install --cask ddiiwoong/tap/madi</code></td><td>Run <code>Madi-&lt;version&gt;-windows-x64-setup.exe</code> from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a>. It installs per user, without admin rights.</td></tr>
+        <tr><td>Needs</td><td>macOS 14 or later · Apple silicon and Intel (universal)</td><td>Windows 10 or 11, x64 (ARM64 PCs via x64 emulation) · Microsoft Edge WebView2 Runtime</td></tr>
+        <tr><td>Updates</td><td>Checks once a day, downloads the new version and swaps it in when you quit Madi.</td><td>Checks once a day, downloads the new version and installs it when you quit Madi (from 0.1.7).</td></tr>
+        <tr><td>Signing</td><td>Developer ID signed and notarized — no warning on first launch.</td><td>The installer isn't signed yet, so on first run SmartScreen shows "Windows protected your PC". Click <code>More info</code> ▸ <code>Run anyway</code>.</td></tr>
+      </table>
+    </div>
+    <div class="note">
+      <strong>Your documents stay on your computer.</strong> The only requests Madi makes by itself are the update check and the update download (both from GitHub), and you can turn them off. On Windows, the first translation asks before downloading the translation model from GitHub; the document being translated is not sent. Remote images in a document aren't fetched until you allow them in settings.
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>The name</h2>
+    <p class="lead" style="margin:0"><strong>마디</strong> (madi) is a native Korean word for a joint or a segment, as in a knuckle or a section of bamboo. A Markdown document is a run of such segments — headings, paragraphs, tables, code blocks — and this app works with them.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Madi · macOS · Windows · <a href="https://github.com/ddiiwoong/madi/blob/master/LICENSE">MIT</a></span>
+    <span>
+      <a href="https://github.com/ddiiwoong/madi">Repository</a> ·
+      <a href="https://github.com/ddiiwoong/madi/releases">Releases</a> ·
+      <a href="https://github.com/ddiiwoong/madi/blob/master/CHANGELOG.md">Changelog</a> (Korean) ·
+      <a href="https://github.com/ddiiwoong/madi/issues">Issues</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var repo = "ddiiwoong/madi";
+  fetch("https://api.github.com/repos/" + repo + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (response) { return response.ok ? response.json() : null; })
+    .then(function (release) {
+      if (!release || !release.tag_name || !Array.isArray(release.assets)) return;
+      var prefix = "https://github.com/" + repo + "/releases/download/";
+      function find(test) {
+        for (var i = 0; i < release.assets.length; i++) {
+          var asset = release.assets[i];
+          if (test(asset.name) && String(asset.browser_download_url).indexOf(prefix) === 0) return asset.browser_download_url;
+        }
+        return null;
+      }
+      var mac = find(function (name) { return /^Madi-[\d.]+\.dmg$/.test(name); });
+      var win = find(function (name) { return /^Madi-[\d.]+-windows-x64-setup\.exe$/.test(name); });
+      if (mac) document.getElementById("dl-mac").href = mac;
+      if (win) document.getElementById("dl-win").href = win;
+      var badge = document.getElementById("version-badge");
+      if (badge && /^v?\d+(\.\d+)*$/.test(release.tag_name)) badge.textContent = "Version " + release.tag_name.replace(/^v/, "");
+    })
+    .catch(function () {});
+
+  var buttons = document.querySelectorAll(".copy-btn[data-copy]");
+  for (var i = 0; i < buttons.length; i++) {
+    (function (button) {
+      var target = document.getElementById(button.getAttribute("data-copy"));
+      if (!target || !navigator.clipboard) return;
+      button.hidden = false;
+      var label = button.textContent;
+      button.addEventListener("click", function () {
+        navigator.clipboard.writeText(target.textContent).then(function () {
+          button.textContent = button.getAttribute("data-copied");
+          setTimeout(function () { button.textContent = label; }, 1600);
+        }, function () {
+          var range = document.createRange();
+          range.selectNodeContents(target);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        });
+      });
+    })(buttons[i]);
+  }
+})();
+</script>
+</body>
+</html>

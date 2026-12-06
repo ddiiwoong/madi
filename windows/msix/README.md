@@ -39,12 +39,14 @@ CI(`.github/workflows/windows.yml`)가 꾸러미를 만들고, **시험 인증�
    | `MSIX_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
    | `MSIX_DISPLAY_NAME` | 2에서 예약한 이름(`마디`면 두지 않아도 된다) |
 
-4. **꾸러미** — Actions ▸ windows ▸ Run workflow. `Madi-windows-x64-msix`를 받아 `.msix`를 꺼낸다. 판은 올릴 때마다 높아야 한다 — 같은 판은
-   앞의 꾸러미를 지운 뒤에도 받지 않는다. 네 번째 마디는 늘 0이다(`build.ps1`이 붙인다).
-   - 비우면 앱의 판(`windows/Madi.Windows/Madi.Windows.csproj`의 `Version`, 지금 0.1.4 → 0.1.4.0). 처음 제출(2026-11-26)이 이것이다.
-   - GitHub의 미리 보기(`0.1.4-windows.N`)를 올릴 때는 `msix_version`에 세 번째 마디를 `패치 × 100 + N`으로 — 0.1.4-windows.5는
-     `0.1.405.0`. 정식 판은 `패치 × 100` — 0.1.5는 `0.1.500.0`. 그래야 미리 보기 뒤의 정식 판이 더 높다. 앱 안의 판(새 판 확인이 견주는
-     것)은 그대로 0.1.4다 — Store판은 새 판 확인을 하지 않는다.
+4. **꾸러미** — 판 번호(`windows/Madi.Windows/Madi.Windows.csproj`의 `Version`, 지금 0.1.8)를 정하고 Actions ▸ windows ▸ Run workflow.
+   `Madi-windows-x64-msix`를 받아 `.msix`를 꺼낸다. 판은 올릴 때마다 높아야 한다 — 같은 판은 앞의 꾸러미를 지운 뒤에도 받지 않는다.
+   네 번째 마디는 늘 0이다(`build.ps1`이 붙인다).
+   - `msix_version`을 비우면 앱의 판(0.1.8 → `0.1.8.0`). 처음 제출(2026-11-26)이 이 꼴의 `0.1.4.0`이었다.
+   - **Store에는 이미 `0.1.405.0`이 올라가 있어** 앱의 판 그대로(`0.1.8.0`)는 더 낮아 받지 않는다. 그래서 `msix_version`에 세 번째
+     마디를 `패치 × 100`으로 준다 — 0.1.8은 `0.1.800.0`, 0.1.9는 `0.1.900.0`. 미리 보기(`0.1.4-windows.N`)는 `패치 × 100 + N`이었다
+     (0.1.4-windows.5 → `0.1.405.0`). 앱 안의 판(새 판 확인이 견주는 것)은 그대로 0.1.8이다 — Store판은 새 판 확인을 하지 않는다.
+   - 패치가 99를 넘거나 0.2가 되면 이 규칙을 다시 본다(0.2.0은 `0.2.0.0`이면 0.1.x 어느 것보다 높다).
 5. **제출**(Partner Center ▸ 그 앱 ▸ 제출 시작):
    - 가격 및 사용 가능 여부: 무료, 시장
    - 속성: 범주 — 생산성(또는 개발자 도구). 개인정보처리방침 URL — `windows/PRIVACY.md`의 주소(master에 머지된 뒤

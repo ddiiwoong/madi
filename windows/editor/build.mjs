@@ -51,6 +51,18 @@ for (const file of fontFiles) {
   await copyFile(path.join(fonts, file), path.join(dist, "fonts", file));
 }
 
+// 번역 엔진(Bergamot) — 일꾼은 **묶지 않는다**: `translator-worker.js`는 고전 일꾼 스크립트(`importScripts`)이고 wasm과 글루
+// 코드를 `self.location` 기준으로 받으므로, 세 파일이 우리 일꾼과 같은 폴더에 그대로 있어야 한다(`bergamot/worker.js`의 머리글).
+const bergamotRoot = path.join(root, "node_modules", "@browsermt", "bergamot-translator", "worker");
+const bergamotFiles = ["translator-worker.js", "bergamot-translator-worker.js", "bergamot-translator-worker.wasm"];
+await mkdir(path.join(dist, "bergamot"), { recursive: true });
+for (const file of bergamotFiles) {
+  await copyFile(path.join(bergamotRoot, file), path.join(dist, "bergamot", file));
+}
+for (const file of ["worker.js", "LICENSE-MPL-2.0.txt"]) {
+  await copyFile(path.join(root, "bergamot", file), path.join(dist, "bergamot", file));
+}
+
 const diagramFiles = ["mermaid.min.js", "katex.min.js", "katex.min.css", "LICENSE-mermaid.txt", "LICENSE-katex.txt"];
 for (const file of diagramFiles) {
   await copyFile(path.join(diagrams, file), path.join(dist, "diagrams", file));
@@ -79,6 +91,25 @@ for (const name of [...packages].sort()) {
 // 나눠 줄 때 원본을 얻는 길을 알린다(3.2절 — macOS판 Diagrams/README.md와 같은 고지).
 notices.push(`mermaid 12.2.0 (MIT) — diagrams/mermaid.min.js\n\n${(await readFile(path.join(diagrams, "LICENSE-mermaid.txt"), "utf8")).trim()}\n`);
 notices.push(`katex 0.19.1 (MIT) — diagrams/katex.min.js · katex.min.css · fonts/\n\n${(await readFile(path.join(diagrams, "LICENSE-katex.txt"), "utf8")).trim()}\n`);
+// Bergamot Translator — npm 꾸러미이지만 묶지 않고 파일째 옮기므로 위의 자동 수집에 걸리지 않는다. 꾸러미에 라이선스 전문이
+// 들어 있지 않아(package.json의 `license`만 MPL-2.0이라고 적혀 있다) 전문을 저장소에 두고 함께 낸다 — MPL-2.0 3.1절은 목적
+// 코드로 나눠 줄 때 라이선스 사본을 함께 주라고 한다. 번역 모델은 앱과 함께 내지 않고 사람이 받겠다고 할 때 받으므로, 같은
+// 전문이 그 릴리스(translation-models-1)에도 함께 있다.
+{
+  const mpl = (await readFile(path.join(root, "bergamot", "LICENSE-MPL-2.0.txt"), "utf8")).trim();
+  const bergamot = JSON.parse(
+    await readFile(path.join(root, "node_modules", "@browsermt", "bergamot-translator", "package.json"), "utf8"));
+  notices.push(
+    `@browsermt/bergamot-translator ${bergamot.version} (${bergamot.license}) — bergamot/translator-worker.js · `
+    + `bergamot-translator-worker.js · .wasm\n원본: https://github.com/browsermt/bergamot-translator\n\n${mpl}\n`);
+  notices.push([
+    "Mozilla Firefox Translations 번역 모델 (MPL-2.0) — 앱에 들어 있지 않습니다. 사람이 번역을 처음 쓸 때 받겠다고 하면",
+    "https://github.com/ddiiwoong/madi/releases/tag/translation-models-1 에서 받아 %LOCALAPPDATA%\\Madi\\Translation 아래에 둡니다.",
+    "모델은 Firefox 데스크톱 2.0판의 것을 바꾸지 않은 것이고, 같은 라이선스 전문이 그 릴리스에도 함께 있습니다.",
+    "원본: https://github.com/mozilla/firefox-translations-models",
+    "",
+  ].join("\n"));
+}
 notices.push([
   "Mermaid 번들(diagrams/mermaid.min.js)에 든 꾸러미 가운데 MIT가 아닌 것:",
   "- elkjs — EPL-2.0 또는 GPL-3.0-or-later. 원본: https://github.com/kieler/elkjs (Eclipse ELK: https://github.com/eclipse/elk)",
@@ -90,5 +121,8 @@ await writeFile(path.join(dist, "THIRD-PARTY.txt"),
   "마디 Windows판의 편집기에 묶인 꾸러미와 그 라이선스입니다.\n\n" + notices.join("\n" + "-".repeat(72) + "\n\n"));
 
 const size = (await readFile(path.join(dist, "main.js"))).length;
+const bergamotBytes = (await Promise.all(bergamotFiles.map(async (file) =>
+  (await readFile(path.join(dist, "bergamot", file))).length))).reduce((sum, value) => sum + value, 0);
 console.log(`dist/main.js ${(size / 1024).toFixed(0)} KB · 꾸러미 ${packages.size}개 · 글꼴 파일 ${fontFiles.length}개 · `
-  + `diagrams ${diagramFiles.length}개 + KaTeX 글꼴 ${katexFonts.length}개`);
+  + `diagrams ${diagramFiles.length}개 + KaTeX 글꼴 ${katexFonts.length}개 · `
+  + `bergamot ${bergamotFiles.length + 2}개 ${(bergamotBytes / 1024 / 1024).toFixed(1)} MB`);

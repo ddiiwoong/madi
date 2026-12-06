@@ -1,10 +1,12 @@
 // 라이브 프리뷰 — `core/marks.ts`가 뽑은 규칙을 CodeMirror 장식으로 단다. 보이는 구간만 센다.
 
-import type { Range } from "@codemirror/state";
+import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
-import { caretLines, previewMarks, taskToggle, type AlertKind } from "../core/marks.ts";
+import { caretLines, linkTarget, previewMarks, taskToggle, type AlertKind } from "../core/marks.ts";
+import { stateMathSpans } from "../core/inlinemath.ts";
 import { blockEnv } from "./blocks.ts";
+import { mathDecorations } from "./inlinemath.ts";
 import { holdChanged } from "../core/reveal.ts";
 
 const bulletGlyphs = ["●", "○", "■"];
@@ -95,12 +97,16 @@ function decorations(view: EditorView): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   // 내보내는 중에는 캐럿 줄도 꾸민 대로(종이에 `#` · `**`가 찍히지 않게).
   const caret = view.state.facet(blockEnv).output ? new Set<number>() : caretLines(view.state);
+  // 글 안의 수식(`$…$`) — 그 안을 꾸밈으로 읽은 장식은 `previewMarks`가 이미 걷어 냈다.
+  const math = stateMathSpans(view.state, view.visibleRanges, caret);
   for (const mark of previewMarks(view.state, view.visibleRanges, caret)) {
     switch (mark.type) {
       case "hide":
         ranges.push(hidden.range(mark.from, mark.to));
         break;
       case "inline":
+        // 링크는 마우스를 올리면 밑줄이 진해지고 Ctrl이면 손 모양(`setup.ts` · `style.css`) — 말풍선은 두지 않는다(사용자 — "말풍선까지는
+        // 필요없는데").
         ranges.push(Decoration.mark({ class: `cm-md-${mark.style}` }).range(mark.from, mark.to));
         break;
       case "line":
@@ -118,8 +124,16 @@ function decorations(view: EditorView): DecorationSet {
       case "alertTitle":
         ranges.push(Decoration.replace({ widget: new AlertTitleWidget(mark.kind) }).range(mark.from, mark.to));
         break;
+      case "footnote":
+        // 라벨은 글 그대로 둔다(위젯으로 바꾸지 않는다) — 글자가 남아야 그대로 고치고, 보이는 대로 복사하면 그 번호가 간다.
+        ranges.push(Decoration.mark({
+          class: `cm-md-footnote cm-md-footnote-${mark.role}`,
+          attributes: { "data-footnote": mark.role },
+        }).range(mark.from, mark.to));
+        break;
     }
   }
+  ranges.push(...mathDecorations(math, view.state));
   return Decoration.set(ranges, true);
 }
 
@@ -148,10 +162,18 @@ export const livePreview = ViewPlugin.fromClass(
 
 /** 그 자리의 링크 주소 — Ctrl+클릭이 연다. */
 export function linkAt(view: EditorView, pos: number): string | null {
-  for (let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(view.state).resolveInner(pos, 1); node; node = node.parent) {
+  return linkAtState(view.state, pos);
+}
+
+/** 그 자리의 링크 주소 — `[글](주소)` · `<주소>` · 글 속의 맨 주소(`https://…` · `www.…` · 메일 주소). 정의가 없는 참조 링크는 null. */
+export function linkAtState(state: EditorState, pos: number): string | null {
+  for (let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) {
     if (node.name === "Link" || node.name === "Autolink") {
       const url = node.getChild("URL");
-      return url ? view.state.sliceDoc(url.from, url.to) : null;
+      return url ? state.sliceDoc(url.from, url.to) : null;
+    }
+    if (node.name === "URL" && !["Link", "Autolink", "Image", "LinkReference"].includes(node.parent?.name ?? "")) {
+      return linkTarget(state.sliceDoc(node.from, node.to));
     }
   }
   return null;

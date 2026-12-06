@@ -57,7 +57,27 @@ test("설정 — 프린트 설정 · 새 판 확인(기본 켜짐, 꺼짐만 받
   // Store판(MSIX)은 Store가 업데이트한다 — 새 판 확인 명령이 없다. 다른 명령은 그대로.
   const packaged = catalog({ settings: defaultSettings, source: false, follow: false, outline: false, packaged: true });
   assert.deepEqual(packaged.filter((entry) => /Update/.test(entry.id)).map((entry) => entry.id), []);
-  assert.equal(packaged.length, entries.length - 2);
+  assert.equal(packaged.length, entries.length - 3);
   // LLM 키는 숨겼다 — 교정이 없어 키를 둘 곳만 있었다(2026-11-28, 사용자). 명령 팔레트에도 없다.
   assert.deepEqual(entries.filter((entry) => /llm|LLM/.test(`${entry.id} ${entry.title}`)).map((entry) => entry.id), []);
+});
+
+test("설정 — 자동 업데이트(받아 두고 끌 때 설치, 기본 켜짐, 꺼짐만 받는다)", () => {
+  assert.equal(defaultSettings.installsUpdatesAutomatically, true);
+  assert.equal(normalizeSettings({}).installsUpdatesAutomatically, true);
+  assert.equal(normalizeSettings({ installsUpdatesAutomatically: "yes" }).installsUpdatesAutomatically, true,
+    "깨진 값이 자동 설치를 끄지 않는다");
+  assert.equal(normalizeSettings({ installsUpdatesAutomatically: false }).installsUpdatesAutomatically, false);
+  assert.equal(settingsChange(defaultSettings, "toggleUpdateInstall")?.installsUpdatesAutomatically, false);
+  assert.equal(settingsChange({ ...defaultSettings, installsUpdatesAutomatically: false }, "toggleUpdateInstall")
+    ?.installsUpdatesAutomatically, true);
+  // 새 판 확인 바로 아래, 같은 메뉴에 — 껍데기의 도움말 메뉴와 같은 차례(`MainWindow.cs`).
+  const entries = catalog({ settings: defaultSettings, source: false, follow: false, outline: false });
+  const updates = entries.filter((entry) => /Update/.test(entry.id));
+  assert.deepEqual(updates.map((entry) => entry.id), ["checkForUpdates", "toggleUpdateChecks", "toggleUpdateInstall"]);
+  assert.deepEqual(updates.map((entry) => entry.menu), ["도움말", "도움말", "도움말"]);
+  assert.equal(entries.find((entry) => entry.id === "toggleUpdateInstall")?.checked, true);
+  assert.equal(
+    catalog({ settings: { ...defaultSettings, installsUpdatesAutomatically: false }, source: false, follow: false, outline: false })
+      .find((entry) => entry.id === "toggleUpdateInstall")?.checked, false);
 });

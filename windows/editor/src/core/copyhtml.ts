@@ -8,9 +8,12 @@
 // 앞머리(`---` … `---`)는 내지 않는다(PDF처럼). 한 줄 바꿈은 `<br>` — 마디에서 보던 대로 줄이 나뉜다(GFM은 띄어쓰기로 본다).
 
 import { markdownLanguage } from "@codemirror/lang-markdown";
+import { Text } from "@codemirror/state";
 import type { SyntaxNode, Tree } from "@lezer/common";
+import { footnoteScan, isFootnoteBracket, type FootnoteScan } from "./footnotes.ts";
 import { parseFrontMatter } from "./frontmatter.ts";
 import { escapeHtml } from "./inline.ts";
+import { insideMath, sourceMathSpans, type MathSpan } from "./inlinemath.ts";
 import { parseAlign } from "./table.ts";
 
 const alertTitles: Record<string, string> = { note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" };
@@ -19,6 +22,19 @@ const monospace = "font-family:Consolas,'Cascadia Mono','D2Coding',monospace";
 
 /** 지금 내는 자리 — 이 밖의 글 · 마디는 내지 않는다. 한 번 부르는 동안만(`rangesToHtml`). */
 let clip = { from: 0, to: Number.POSITIVE_INFINITY };
+/** 글 안의 수식 자리 — 그 안은 원문 글 그대로 낸다(꾸밈으로 읽은 `*`도, `\$`의 `\`도 그대로). 한 번 부르는 동안만. */
+let math: MathSpan[] = [];
+/** 이 문서의 각주 — 참조는 위첨자로, 정의 줄은 머리(`[^1]: `)를 떼고 글만. 한 번 부르는 동안만. */
+let footnotes: FootnoteScan = { definitions: new Map(), references: [] };
+const footnoteAt = (node: { from: number; to: number }) =>
+  footnotes.references.find((reference) => reference.from === node.from && reference.to === node.to) ?? null;
+/** 그 자리에서 시작하는 각주 정의 — `[^`의 자리로 찾는다(`Link` · `LinkReference` 둘 다 거기서 시작한다). */
+const footnoteHeadAt = (from: number) => {
+  for (const definition of footnotes.definitions.values()) {
+    if (definition.labelFrom - 2 === from) return definition;
+  }
+  return null;
+};
 const overlaps = (node: { from: number; to: number }) => node.to > clip.from && node.from < clip.to;
 const clipped = (source: string, from: number, to: number) => source.slice(Math.max(from, clip.from), Math.min(to, clip.to));
 
@@ -37,6 +53,8 @@ export function rangesToHtml(source: string, ranges: readonly { from: number; to
   const front = frontMatterEnd(source);
   let body = "";
   try {
+    math = sourceMathSpans(source, tree);
+    footnotes = footnoteScan(Text.of(source.split("\n")), tree);
     for (const range of ranges) {
       const from = Math.max(range.from, front);
       if (range.to <= from) continue;
@@ -45,6 +63,8 @@ export function rangesToHtml(source: string, ranges: readonly { from: number; to
     }
   } finally {
     clip = { from: 0, to: Number.POSITIVE_INFINITY };
+    math = [];
+    footnotes = { definitions: new Map(), references: [] };
   }
   return body;
 }
@@ -101,8 +121,14 @@ function block(node: SyntaxNode, source: string): string {
     case "HTMLBlock":
     case "ProcessingInstructionBlock":
       return wrap("p", escapeHtml(clipped(source, node.from, node.to)).replace(/\n/g, "<br>"));
+    case "LinkReference": {
+      // 각주 정의 줄의 글이 한 낱말이면(`[^1]: 하나` · `[^1]: https://…`) 문법이 그 줄을 링크 정의로 읽는다 — 각주면 머리(`[^1]: `)를 떼고
+      // 각주 글을 문단으로 낸다(macOS판과 같다). 링크 정의는 전처럼 내지 않는다(렌더러가 삼키는 줄이다).
+      const definition = footnoteHeadAt(node.from);
+      if (!definition) return "";
+      return wrap("p", escapeHtml(clipped(source, definition.contentFrom, node.to)).replace(/\n/g, "<br>"));
+    }
     case "CommentBlock":
-    case "LinkReference":
       return "";
     default:
       return blocks(node, source);
@@ -211,6 +237,12 @@ function inline(node: SyntaxNode, source: string, from = node.from, to = node.to
     at = Math.max(at, Math.min(child.to, high));
     // 이어지는 줄의 인용 표식(`> `) — 뒤의 빈칸 하나도 표식의 것이다.
     if (child.name === "QuoteMark" && source[at] === " " && at < high) at++;
+    // 각주 정의 줄의 머리 — `[^1]`은 위에서 내지 않았고(`span`), 남은 `]: `의 콜론과 빈칸도 머리의 것이다. 글만 남는다(macOS판과 같다 —
+    // 그쪽은 줄의 내용 범위만 HTML로 낸다).
+    if (child.name === "Link" && footnoteHeadAt(child.from) !== null && source[at] === ":") {
+      at++;
+      while (at < high && (source[at] === " " || source[at] === "\t")) at++;
+    }
   }
   text(high);
   return out.replace(/^(?:\s*<br>)+/, "").replace(/(?:<br>\s*)+$/, "").trim();
@@ -221,6 +253,8 @@ function plain(text: string): string {
 }
 
 function span(node: SyntaxNode, source: string): string {
+  // 수식 안의 마디(기울임으로 읽은 `*`, 이스케이프, 코드 조각)는 수식의 글이다 — 쓴 그대로 낸다.
+  if (insideMath(math, node.from, node.to)) return escapeHtml(clipped(source, node.from, node.to));
   switch (node.name) {
     case "StrongEmphasis":
       return wrap("strong", inner(node, source));
@@ -236,6 +270,16 @@ function span(node: SyntaxNode, source: string): string {
     }
     case "Link":
     case "Image": {
+      // 각주 — 문법은 `[^1]`을 축약 참조 링크로 읽는다. 참조는 위첨자 번호(macOS판 `MarkdownHTML`과 같다), 정의 줄의 머리는 내지 않는다
+      // (라벨과 `: `가 사라지고 각주 글만 남는다). 정의가 없는 `[^없음]`은 아래에서 쓴 그대로 간다.
+      if (node.name === "Link" && isFootnoteBracket(source.slice(node.from, node.to))) {
+        const reference = footnoteAt(node);
+        if (reference) {
+          const shown = clipped(source, reference.labelFrom, reference.labelTo);
+          return shown === "" ? "" : `<sup>${escapeHtml(shown)}</sup>`;
+        }
+        if (footnoteHeadAt(node.from) !== null) return "";
+      }
       const url = node.getChild("URL");
       const href = url ? safeUrl(source.slice(url.from, url.to)) : null;
       const marks = node.getChildren("LinkMark");
