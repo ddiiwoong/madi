@@ -1720,7 +1720,7 @@ internal sealed class SmokeRun(MainWindow window, string directory)
     /// 다크) · `store-3-format.png`(서식 막대, Notion). 모두 창째(제목 막대까지) 1366×768.</summary>
     private async Task StoreShotsAsync()
     {
-        var path = Path.Combine(directory, "store", "주간 회의.md");
+        var path = Path.Combine(directory, "store", "Weekly meeting.md");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, Utf8(StoreDocument));
         window.WindowState = WindowState.Normal;
@@ -1790,13 +1790,13 @@ internal sealed class SmokeRun(MainWindow window, string directory)
         await WaitFor("state", message => !Flag(message, "outline"));
 
         await Look("github", "dark");
-        await Scroll(StoreLine("## 일정"));
+        await Scroll(StoreLine("## Schedule"));
         await Shot("store-2-dark.png");
 
         await Look("notion", "light");
-        await Scroll(StoreLine("## 할 일"));
-        var word = StoreDocument.IndexOf("바로 씁니다", StringComparison.Ordinal);
-        window.Post(new { type = "smoke", action = "select", from = word, to = word + "바로 씁니다".Length });
+        await Scroll(StoreLine("## To do"));
+        var word = StoreDocument.IndexOf("right in this document", StringComparison.Ordinal);
+        window.Post(new { type = "smoke", action = "select", from = word, to = word + "right in this document".Length });
         await Settle(message => Flag(Child(message, "formatBar"), "shown"), 10);
         await Task.Delay(300);
         await Shot("store-3-format.png");
@@ -1809,46 +1809,46 @@ internal sealed class SmokeRun(MainWindow window, string directory)
     /// <summary>Store 화면에 쓰는 문서 — 마디가 그리는 것을 한 화면씩 보이게.</summary>
     private static readonly string StoreDocument = string.Join("\n",
         "---",
-        "title: 주간 회의",
+        "title: Weekly meeting",
         "date: 2026-11-26",
-        "tags: [회의, 마크다운, 마디]",
+        "tags: [meeting, markdown, madi]",
         "---",
         "",
-        "# 주간 회의",
+        "# Weekly meeting",
         "",
         "> [!NOTE]",
-        "> 마디는 쓰는 그대로 보이는 마크다운 편집기입니다. 캐럿이 있는 줄만 원문으로 보입니다.",
+        "> Madi is a Markdown editor you edit where you read. Only the caret's line shows its source.",
         "",
-        "## 할 일",
+        "## To do",
         "",
-        "- [x] Windows판 미리 보기 내기",
-        "- [ ] Microsoft Store에 올리기",
-        "- [ ] 사용 설명서 다듬기",
+        "- [x] Ship the Windows preview",
+        "- [ ] Publish to the Microsoft Store",
+        "- [ ] Polish the user guide",
         "",
-        "회의는 **매주 화요일** 오전 10시에 합니다. 회의록은 이 문서에 바로 씁니다.",
+        "We meet **every Tuesday** at 10 a.m. Notes go right in this document.",
         "",
-        "## 일정",
+        "## Schedule",
         "",
-        "| 단계 | 내용 | 상태 |",
+        "| Step | Work | Status |",
         "|:--|:--|:-:|",
-        "| 1 | 편집기 · 라이브 프리뷰 | 완료 |",
-        "| 2 | 표 · 다이어그램 · 수식 | 완료 |",
-        "| 3 | PDF · 링크 · 설치 파일 | 완료 |",
+        "| 1 | Editor · live preview | Done |",
+        "| 2 | Tables · diagrams · math | Done |",
+        "| 3 | PDF · links · installer | Done |",
         "",
         "```mermaid",
         "graph LR",
-        "  A[쓰기] --> B[자동 저장] --> C[PDF로 내보내기]",
+        "  A[Write] --> B[Autosave] --> C[Export to PDF]",
         "```",
         "",
         "$$",
         "\\int_0^1 x^2\\,dx = \\frac{1}{3}",
         "$$",
         "",
-        "## 코드",
+        "## Code",
         "",
         "```python",
-        "def 인사(이름):",
-        "    return f\"안녕하세요, {이름}님\"",
+        "def greet(name):",
+        "    return f\"Hello, {name}\"",
         "```",
         "");
 
