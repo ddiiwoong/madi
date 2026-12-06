@@ -603,6 +603,7 @@ public sealed partial class MainWindow : Window
                 case "sideBySideClose":
                 case "sideBySideBring":
                 case "sideBySideScroll":
+                case "sideBySideSync":
                 case "sideBySideSourceChanged":
                 case "sideBySideRetranslate":
                 case "sideBySideReplace":

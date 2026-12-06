@@ -667,16 +667,19 @@ function startSearch(text: string): void {
  * `name`이 오면(번역본) 제목과 저장 제안값이 그것이다. 경로는 여전히 null이다 — 저장한 적 없는 문서이고, 저장하면 평소처럼
  * '다른 이름으로 저장' 창이 뜬다.
  */
-function compose(text: string, name?: string): void {
+function compose(text: string, name?: string, atTop = false): void {
   if (name !== undefined && name !== "") info = { ...info, name, kind: fileKind(name) };
   const body = normalizeLineBreaks(text, "\n");
   view.dispatch({
     // 넣는 글은 문서의 줄 끝으로(CodeMirror는 정한 줄 끝만 줄로 나눈다), 자리는 줄 끝을 한 칸으로 센다.
     changes: { from: 0, to: view.state.doc.length, insert: normalizeLineBreaks(body, view.state.lineBreak) },
-    selection: EditorSelection.cursor(body.length),
-    scrollIntoView: true,
+    // 나란히 보기의 번역본은 **맨 위에서** 연다(파일을 열 때와 같다). 캐럿을 글 끝에 두고 그리로 굴리면 새 창이 뜨면서
+    // 원문 창까지 끌고 내려간다 — 두 창이 이어져 있으니 그 굴림이 상대에게 전해진다(CI 47630600585에서 쟀다).
+    selection: EditorSelection.cursor(atTop ? 0 : body.length),
+    ...(atTop ? {} : { scrollIntoView: true }),
     userEvent: "input.link",
   });
+  if (atTop) view.scrollDOM.scrollTop = 0;
   view.focus();
 }
 
@@ -995,9 +998,13 @@ onHostMessage((message) => {
       }
       break;
     case "compose":
-      compose(message.text, message.name);
+      compose(message.text, message.name, message.atTop === true);
       // 번역본 창이면 넣은 글을 기억한다 — 다시 번역 전에 '사람이 고쳤는가'를 이것으로 가린다.
-      if (sideBySide.role === "translation") translatedBody = view.state.doc.toString();
+      if (sideBySide.role === "translation") {
+        translatedBody = view.state.doc.toString();
+        // 원문 창에 "지금 어디를 보고 있는지" 묻는다 — 짝을 맺을 때는 **원문 창이 이긴다**.
+        post({ type: "sideBySideSync" });
+      }
       break;
     case "translationReady":
       translationReady = message.directions.map((direction) => ({ source: direction.source, target: direction.target }));
@@ -1012,6 +1019,9 @@ onHostMessage((message) => {
     case "sideBySideScroll":
       sideBySide.follow(message.position, message.keys as BlockKey[]);
       break;
+    case "sideBySideSync":
+      sideBySide.push();
+      break;
     case "sideBySideBand":
       sourceChangedBand.shown = message.shown;
       break;
@@ -1020,9 +1030,11 @@ onHostMessage((message) => {
       break;
     case "sideBySideReplace":
       // 한 번의 바꾸기로 — 실행 취소 한 번이면 고치기 전의 번역본으로 돌아간다.
-      compose(message.text);
+      compose(message.text, undefined, true);
       translatedBody = view.state.doc.toString();
       sourceChangedBand.shown = false;
+      // 글이 바뀌었으니 블록도 바뀌었다 — 원문 창의 자리로 다시 맞춘다.
+      post({ type: "sideBySideSync" });
       break;
     case "smoke":
       if (smoke) void runSmoke(message);

@@ -24,7 +24,7 @@ export type HostMessage =
    * `madi://new`(경로 없이) — 이 글로 새 문서(고친 상태). `name`이 있으면 제목 막대와 '다른 이름으로 저장'의 제안값이
    * 그것이다(번역본의 `foo.en.md`) — 저장한 적 없는 문서이므로 경로는 여전히 없다.
    */
-  | { type: "compose"; text: string; name?: string }
+  | { type: "compose"; text: string; name?: string; atTop?: boolean }
   /**
    * 번역 모델이 받아져 있는 방향들 — 켤 때 한 번, 받은 뒤에 다시. 비어 있으면 아직 받은 것이 없다(그래도 명령은 있다 —
    * 누르면 받을지 묻는다).
@@ -37,6 +37,11 @@ export type HostMessage =
   | { type: "sideBySideRole"; role: "none" | "source" | "translation" }
   /** 짝지은 창이 굴렸다 — 그 창의 블록 자리와 블록 종류 배열(`core/blockalign.ts`). 받은 창이 자기 문서로 옮긴다. */
   | { type: "sideBySideScroll"; position: number; keys: string[] }
+  /**
+   * 짝지은 창이 "지금 어디를 보고 있는지 알려 달라"고 했다 — 받은 창이 자기 자리를 보낸다. 짝을 맺을 때 **원문 창이
+   * 이긴다**(macOS판도 칸을 채운 뒤 원문 쪽 자리로 맞춘다): 번역본 창이 뜨면서 원문 창을 끌고 가지 않게 한다.
+   */
+  | { type: "sideBySideSync" }
   /** 번역본 창에 — 원문이 번역한 뒤에 바뀌었는가(띠). */
   | { type: "sideBySideBand"; shown: boolean }
   /** 원문 창에 — 번역본 창의 띠에서 `다시 번역`을 눌렀다(번역본을 고쳤는지는 그 창의 껍데기가 이미 물었다). */
@@ -176,6 +181,8 @@ export type EditorMessage =
   | { type: "sideBySideBring" }
   /** 내가 굴렸다 — 짝지은 창에 넘겨 달라. */
   | { type: "sideBySideScroll"; position: number; keys: string[] }
+  /** 짝지은 창에 "지금 어디를 보고 있는지 알려 달라" — 번역본 창이 글을 받은 뒤 한 번. */
+  | { type: "sideBySideSync" }
   /** 원문이 번역한 뒤에 바뀌었는가 — 번역본 창의 띠로 넘겨 달라. */
   | { type: "sideBySideSourceChanged"; changed: boolean }
   /** 번역본 창의 띠에서 `다시 번역`을 눌렀다. `edited`면 껍데기가 덮기 전에 묻는다. */

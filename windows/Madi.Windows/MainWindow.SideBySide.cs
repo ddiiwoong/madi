@@ -57,7 +57,8 @@ public sealed partial class MainWindow
         {
             // 자리를 먼저 알린다 — 편집기가 `compose`로 받은 글을 '번역본'으로 기억해야 다시 번역 전에 고쳤는지 가릴 수 있다.
             window.Post(new { type = "sideBySideRole", role = "translation" });
-            window.Post(new { type = "compose", text, name });
+            // 맨 위에서 연다 — 캐럿을 글 끝에 두면 그 굴림이 짝지은 원문 창까지 끌고 내려간다(CI 47630600585).
+            window.Post(new { type = "compose", text, name, atTop = true });
         });
         Link(translation);
         translation.Show();
@@ -208,6 +209,9 @@ public sealed partial class MainWindow
             }
             case "sideBySideReplace":
                 ToPartner(new { type = "sideBySideReplace", text = Field(message, "text") ?? "" });
+                break;
+            case "sideBySideSync":
+                ToPartner(new { type = "sideBySideSync" });
                 break;
         }
     }

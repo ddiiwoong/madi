@@ -98,6 +98,12 @@ export class SideBySideLink {
     if (!this.active) return;
     if (isEcho(this.placed, this.view.scrollDOM.scrollTop)) return;
     this.placed = null;
+    this.push();
+  }
+
+  /** 내 자리를 상대에게 — 짝을 맺을 때 원문 창이 한 번 보낸다(상대가 `sideBySideSync`로 묻는다). */
+  push(): void {
+    if (!this.active) return;
     this.host.sendScroll(this.position(), this.keys());
   }
 
