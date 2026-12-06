@@ -53,4 +53,45 @@ public static class SideBySideLayout
         var meeting = Rect.Intersect(a, b);
         return !meeting.IsEmpty && meeting.Width > 0 && meeting.Height > 0;
     }
+
+    /// <summary>두 자리가 겹치는 넓이 — 번역본 창이 원문 창에 얼마나 덮였는가(확인 실행이 적는다).</summary>
+    public static double OverlapArea(Rect a, Rect b)
+    {
+        var meeting = Rect.Intersect(a, b);
+        return meeting.IsEmpty ? 0 : meeting.Width * meeting.Height;
+    }
+
+    /// <summary>창을 놓을 만한 가장 작은 폭 · 높이. 이보다 작은 작업 영역은 믿지 않는다.</summary>
+    public const double SmallestUsableWidth = 400;
+
+    public const double SmallestUsableHeight = 300;
+
+    /// <summary>
+    /// 창을 놓을 만한 작업 영역인가.
+    ///
+    /// <b>왜 이것이 있는가</b> — 작업 영역은 Win32에게 묻는다(<c>GetMonitorInfo</c>). 그것이 답하지 못하면 0×0이 오고,
+    /// 0×0을 반으로 나누면 두 창이 **폭 0**이 된다 — 창이 열렸다고 적히지만 사람 눈에는 아무것도 없다. 그런 값은 쓰지 않는다.
+    /// </summary>
+    public static bool Usable(Rect area) =>
+        !area.IsEmpty && area.Width >= SmallestUsableWidth && area.Height >= SmallestUsableHeight;
+
+    /// <summary>
+    /// 그 자리가 영역 안에 온전히 드는가 — 확인 실행이 '번역본 창이 화면 안에 떴다'를 이것으로 가린다.
+    /// </summary>
+    public static bool Inside(Rect area, Rect bounds, double tolerance = PlacementTolerance) =>
+        bounds.X >= area.X - tolerance && bounds.Y >= area.Y - tolerance
+        && bounds.Right <= area.Right + tolerance && bounds.Bottom <= area.Bottom + tolerance;
+
+    /// <summary>
+    /// 그 자리를 작업 영역 안으로 들여놓는다 — 화면 밖 · 다른 모니터로 나간 창을 보이는 자리로. 영역보다 큰 창은
+    /// 영역 크기로 줄인다(그러고도 못 들어가는 자리는 없다).
+    /// </summary>
+    public static Rect ClampInto(Rect bounds, Rect area)
+    {
+        var width = Math.Min(bounds.Width, area.Width);
+        var height = Math.Min(bounds.Height, area.Height);
+        var x = Math.Clamp(bounds.X, area.X, Math.Max(area.X, area.Right - width));
+        var y = Math.Clamp(bounds.Y, area.Y, Math.Max(area.Y, area.Bottom - height));
+        return new Rect(x, y, width, height);
+    }
 }

@@ -23,6 +23,7 @@ internal static class WindowFrame
     private const int WmNcHitTest = 0x0084;
     private const int SmCxScreen = 0;
     private const int SmCyScreen = 1;
+    private const int GwHwndNext = 2;
     private const uint MouseMove = 0x0001;
     private const uint MouseLeftDown = 0x0002;
     private const uint MouseLeftUp = 0x0004;
@@ -42,6 +43,18 @@ internal static class WindowFrame
 
     [DllImport("user32.dll")]
     private static extern IntPtr WindowFromPoint(NativePoint point);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetTopWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hwnd, int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int capacity);
@@ -162,6 +175,33 @@ internal static class WindowFrame
     }
 
     private static IntPtr PointParam(Point screen) => new(((int)screen.Y << 16) | ((int)screen.X & 0xFFFF));
+
+    /// <summary>
+    /// 맨 앞 창이 이 창인가 — 확인 실행이 '번역본 창이 정말 앞에 떴는가'를 이것으로 가린다. WPF의 <see cref="Window.IsActive"/>와
+    /// 다르다: 그것은 이 프로세스가 아는 값이고, 이것은 Windows가 맨 앞이라고 답하는 창이다.
+    /// </summary>
+    public static bool IsForeground(Window window) =>
+        new WindowInteropHelper(window).Handle is var hwnd && hwnd != IntPtr.Zero && GetForegroundWindow() == hwnd;
+
+    /// <summary>
+    /// z-순서에서 몇 번째인가(0이 맨 앞) — <b>보이는</b> 최상위 창만 센다. 창을 못 찾으면 -1.
+    ///
+    /// 겹친 두 창 가운데 어느 쪽이 위인지는 이 값이 작은 쪽이다. 자리만 보아서는 '가려졌다'를 가릴 수 없다 —
+    /// 두 창이 같은 자리에 있으면 위에 있는 쪽만 보인다.
+    /// </summary>
+    public static int ZOrder(Window window)
+    {
+        var target = new WindowInteropHelper(window).Handle;
+        if (target == IntPtr.Zero) return -1;
+        var index = 0;
+        for (var hwnd = GetTopWindow(IntPtr.Zero); hwnd != IntPtr.Zero; hwnd = GetWindow(hwnd, GwHwndNext))
+        {
+            if (!IsWindowVisible(hwnd)) continue;
+            if (hwnd == target) return index;
+            index++;
+        }
+        return -1;
+    }
 
     /// <summary>창의 자리(물리 화소) — 마디의 창은 Windows의 테두리가 없어 보이는 테두리와 같다.</summary>
     public static System.Windows.Rect Bounds(Window window)
