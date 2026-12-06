@@ -113,7 +113,7 @@
 <section>
   <div class="wrap">
     <h2><span class="mark" aria-hidden="true">#</span>On Windows too</h2>
-    <p class="lead">The Windows app is built separately to the same rules: live preview, tables and diagrams, rich paste and copy, images and themes behave as on macOS. Like Notepad, it has a menu bar you can turn on or off. Translation is macOS-only for now, and so is an English interface: the macOS app follows your system language (English or Korean), while the Windows app's menus and labels are in Korean.</p>
+    <p class="lead">The Windows app is built separately to the same rules: live preview, tables and diagrams, rich paste and copy, images and themes behave as on macOS. Like Notepad, it has a menu bar you can turn on or off. It translates on the device too (Korean ↔ English). An English interface is macOS-only for now: the macOS app follows your system language (English or Korean), while the Windows app's menus and labels are in Korean.</p>
     <figure>
       <picture>
         <source srcset="images/en/windows-dark.png" media="(prefers-color-scheme: dark)">
@@ -126,8 +126,12 @@
 
 <section>
   <div class="wrap">
-    <h2><span class="mark" aria-hidden="true">#</span>Translation <small style="font-size:15px;color:var(--text-faint);font-weight:500">macOS</small></h2>
-    <p class="lead">Translate between Korean and more than 20 languages with Apple Translation. No key, and it runs <strong>on this Mac</strong>, so the document never leaves it. Code, links and emphasis are kept; only the text is translated. Source and translation can sit side by side in one window. Requires macOS 26 or later.</p>
+    <h2><span class="mark" aria-hidden="true">#</span>Translation</h2>
+    <p class="lead">No key, and it runs <strong>on your computer</strong>, so the document never leaves it. Code, links and emphasis are kept; only the text is translated.</p>
+    <ul class="lead-list">
+      <li><strong>macOS</strong> — Korean and more than 20 languages with Apple Translation, with source and translation side by side in one window. Requires macOS 26 or later.</li>
+      <li><strong>Windows</strong> — Korean ↔ English with the translation engine Firefox uses (Bergamot). The first time you translate in a direction, Madi asks and downloads the model once (about 66 MB).</li>
+    </ul>
   </div>
 </section>
 
@@ -144,7 +148,7 @@
       </table>
     </div>
     <div class="note">
-      <strong>Your documents stay on your computer.</strong> The only requests Madi makes by itself are the update check and the update download (both from GitHub), and you can turn them off. Remote images in a document aren't fetched until you allow them in settings.
+      <strong>Your documents stay on your computer.</strong> The only requests Madi makes by itself are the update check and the update download (both from GitHub), and you can turn them off. On Windows, the first translation asks before downloading the translation model from GitHub; the document being translated is not sent. Remote images in a document aren't fetched until you allow them in settings.
     </div>
   </div>
 </section>

@@ -24,6 +24,29 @@
 
 ## 끝난 것
 
+- **0.1.8 — Windows판 번역(Bergamot, 기기 안)**(2026-12-06, 사용자 — "WINDOWS 버전에서 번역기능 넣으려면?", "WebView2 번역 API부터
+  확인해줘", "Bergamot 확인부터 돌려줘", "Bergamot으로 Windows 번역 만들어줘", "PR #34 머지하고 0.1.8로 릴리스해줘, 맥도 같이 해줘").
+  - **엔진 고르기.** Edge 내장 번역(Translator API)은 WebView2에 함수는 있지만 CI 러너와 사람의 PC(WebView2 158.0.4370.61) 모두에서
+    모든 쌍이 `unavailable`, `create`는 1ms 만에 `NotSupportedError`(가지 `probe/webview2-translator`, 머지하지 않음). 그래서 Firefox의
+    Bergamot(wasm, `@browsermt/bergamot-translator` 0.4.9)을 재 봤다(가지 `probe/bergamot`) — 편집기와 같은 CSP의 페이지에서 일꾼이
+    모델을 받아 GPU 없는 러너에서 한국어 3,656자를 2.3초에.
+  - **모델**: 프리릴리스 `translation-models-1`(Firefox 데스크톱 2.0판 한↔영 여섯 파일, MPL-2.0 — `releases/latest`에 잡히지 않는다).
+    앱은 크기 · SHA-256을 `windows/translation-models.json`에 고정해 견준다.
+  - **앱**(PR #34): macOS판 번역 규칙(자리표 · 다시 번역 · 표 행 · 800자 · 캐시 · 방향)을 `core/translation/`으로 옮기고 macOS 시험 사례
+    105개를 옮겼다. 모델 받기는 업데이트 받기의 길을 나눠 쓴다(`HashedDownload.cs`). 편집기가 모델을 읽는 길은 매핑 없는 호스트
+    `https://models.madi/`를 `WebResourceRequested`로 — 가상 호스트 매핑이 걸린 호스트에는 가로채기가 오지 않는다(CI로 쟀다).
+    편집기 269 · xunit 79 · 확인 실행 95/95(일반 앱 · MSIX, 진짜 릴리스에서 받아 실제로 번역). 저장소 README ko→en 링크 16/16 · 굵게
+    22/22 · 인라인 코드 49/49, en→ko 16/16 · 23/23 · 42/42.
+  - 남은 것:
+    - [ ] Windows판 번역: 원문·번역 나란히 보기(macOS `⌃⌘T`) — `BlockAlignment`를 옮겨야 한다.
+    - [ ] Windows판 번역: 언어 늘리기(일본어 · 중국어 등). 목록에 줄만 더하면 되지만 한국어와 바로 오가는 모델이 없는 쌍은 영어를 거치는
+      두 번 번역이 필요하다.
+    - [ ] Windows판 번역: 앞머리의 `title` · `description`도 옮기기(규칙은 있다 — 화면에서 아직 쓰지 않는다).
+    - [ ] Windows판 번역: 받아 둔 모델을 지우는 길(지금은 `%LOCALAPPDATA%\Madi\Translation`을 사람이 지운다).
+    - [ ] 번역 품질: Bergamot은 문장을 빠뜨리거나 고유명사를 옮기는 일이 있다("마디" → "send"). 표가 많은 글 · 코드가 많은 글로도 재 보기.
+    - [ ] 엔진 판: `@browsermt/bergamot-translator` 0.4.9는 2022년 판이다 — Mozilla가 지금 관리하는 `mozilla/translations`의 엔진 검토.
+    - [ ] 사람의 Windows PC에서 번역 한 번 해 보기(CI와 화면으로만 봤다).
+
 - **0.1.7 — 글 안의 수식 · 찾아 바꾸기 · 각주 · Windows 업데이트 · 소개 페이지**(2026-12-06, 사용자 — "랜딩페이지 하나만더 만들어주고
   업데이트 기능도 개선 부탁해", "pr 머지했어", 이어서 "macOS 바꾸기와 Windows 각주 넣어줘, winget에 등록해줘, 인라인 수식 두 판에
   넣어줘", "전부 머지하고 0.1.7로 릴리스해줘").
