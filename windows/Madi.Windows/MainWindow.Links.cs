@@ -210,7 +210,9 @@ public sealed partial class MainWindow
         MessageBox.Show(this,
             $"마디 Windows판 {Updates.Current}{(PackageIdentity.IsPackaged ? " (Microsoft Store)" : "")}\nWebView2 {webView2}\n\n" +
             $"포함된 오픈 소스와 라이선스: {Path.Combine(AppContext.BaseDirectory, "editor", "THIRD-PARTY.txt")}\n" +
-            "글꼴: Pretendard · IBM Plex Mono(SIL OFL 1.1)\n\ngithub.com/ddiiwoong/madi",
+            "글꼴: Pretendard · IBM Plex Mono(SIL OFL 1.1)\n" +
+            // 번역은 남의 엔진과 남의 모델로 돈다 — 글꼴과 같은 자리에 한 줄로 적는다(전문은 위의 THIRD-PARTY.txt).
+            "번역: Bergamot Translator · Mozilla Firefox Translations 모델(MPL-2.0)\n\ngithub.com/ddiiwoong/madi",
             "마디 정보", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 }
