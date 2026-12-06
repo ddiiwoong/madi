@@ -159,7 +159,7 @@
 <section>
   <div class="wrap">
     <h2><span class="mark" aria-hidden="true">#</span>Windows에서도</h2>
-    <p class="lead">Windows판은 같은 규칙으로 따로 만든 앱입니다. 라이브 프리뷰 · 표와 다이어그램 · 서식 붙여넣기와 복사 · 그림 넣기 · 테마가 macOS판과 같습니다. 메모장처럼 메뉴 막대를 켜고 끌 수 있습니다. 번역은 아직 macOS판에만 있습니다.</p>
+    <p class="lead">Windows판은 같은 규칙으로 따로 만든 앱입니다. 라이브 프리뷰 · 표와 다이어그램 · 서식 붙여넣기와 복사 · 그림 넣기 · 테마가 macOS판과 같습니다. 메모장처럼 메뉴 막대를 켜고 끌 수 있습니다. 번역도 기기 안에서 합니다(한국어 ↔ 영어).</p>
     <figure>
       <picture>
         <source srcset="images/windows-dark.png" media="(prefers-color-scheme: dark)">
@@ -172,8 +172,12 @@
 
 <section>
   <div class="wrap">
-    <h2><span class="mark" aria-hidden="true">#</span>번역 <small style="font-size:15px;color:var(--text-faint);font-weight:500">macOS</small></h2>
-    <p class="lead">한국어와 20개가 넘는 언어 사이를 Apple 번역으로 옮깁니다. 키가 필요 없고 <strong>이 Mac 안에서</strong> 번역하므로 문서가 밖으로 나가지 않습니다. 코드 · 링크 · 굵게 같은 마크업은 지키고 글만 옮기며, 원문과 번역을 한 창에 나란히 볼 수 있습니다. macOS 26 이상이 필요합니다.</p>
+    <h2><span class="mark" aria-hidden="true">#</span>번역</h2>
+    <p class="lead">키가 필요 없고 <strong>이 컴퓨터 안에서</strong> 번역하므로 문서가 밖으로 나가지 않습니다. 코드 · 링크 · 굵게 같은 마크업은 지키고 글만 옮깁니다.</p>
+    <ul class="lead-list">
+      <li><strong>macOS</strong> — 한국어와 20개가 넘는 언어 사이를 Apple 번역으로 옮기고, 원문과 번역을 한 창에 나란히 볼 수 있습니다. macOS 26 이상이 필요합니다.</li>
+      <li><strong>Windows</strong> — 한국어 ↔ 영어를 Firefox가 쓰는 번역 엔진(Bergamot)으로 옮깁니다. 그 방향을 처음 번역할 때 묻고 번역 모델(약 66MB)을 한 번 받습니다.</li>
+    </ul>
   </div>
 </section>
 
@@ -191,7 +195,7 @@
         <tr><td>명령 팔레트</td><td><kbd>⇧⌘P</kbd></td><td><kbd>Ctrl+Shift+P</kbd></td></tr>
         <tr><td>서식 없이 붙여 넣기</td><td><kbd>⌥⇧⌘V</kbd></td><td><kbd>Ctrl+Shift+V</kbd></td></tr>
         <tr><td>따라 보기</td><td><kbd>⌥⌘L</kbd></td><td><kbd>Ctrl+Alt+L</kbd></td></tr>
-        <tr><td>번역</td><td><kbd>⇧⌘T</kbd></td><td>—</td></tr>
+        <tr><td>번역</td><td><kbd>⇧⌘T</kbd></td><td><kbd>Ctrl+Shift+T</kbd></td></tr>
       </table>
     </div>
     <p style="margin:14px 0 0;color:var(--text-dim);font-size:15px">전체 목록은 <a href="https://github.com/ddiiwoong/madi/blob/master/docs/features.md">기능 안내</a>에 있습니다.</p>
@@ -211,7 +215,7 @@
       </table>
     </div>
     <div class="note">
-      <strong>문서는 밖으로 나가지 않습니다.</strong> 마디가 스스로 보내는 요청은 새 판 확인과 새 판 받기(둘 다 GitHub)뿐이고 설정에서 끌 수 있습니다. 문서에 적힌 원격 그림도 설정에서 켜기 전에는 받지 않습니다.
+      <strong>문서는 밖으로 나가지 않습니다.</strong> 마디가 스스로 보내는 요청은 새 판 확인과 새 판 받기(둘 다 GitHub)뿐이고 설정에서 끌 수 있습니다. Windows판은 번역을 처음 할 때 묻고 번역 모델을 GitHub에서 받습니다 — 번역할 문서는 보내지 않습니다. 문서에 적힌 원격 그림도 설정에서 켜기 전에는 받지 않습니다.
     </div>
   </div>
 </section>
