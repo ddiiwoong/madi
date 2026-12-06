@@ -1,5 +1,4 @@
 import XCTest
-@testable import Madi
 
 final class BlockAlignmentTests: XCTestCase {
 
