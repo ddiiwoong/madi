@@ -5,11 +5,11 @@
 A native macOS Markdown editor. **You edit the screen you are reading** — there is no
 separate source pane and preview pane; the rendered document is the thing you edit.
 
-![One Madi window. Only the second line, where the caret is, shows its ** and backtick markers, dimmed; every other line is drawn as a document — a heading, a checklist drawn as boxes, italic and strikethrough, a quote with a bar, a table drawn as a grid, and a syntax-highlighted Swift code block](docs/images/live-preview.png)
+![One Madi window. Only the second line, where the caret is, shows its ** and backtick markers, dimmed; every other line is drawn as a document — a heading, a checklist drawn as boxes, italic and strikethrough, a quote with a bar, a table drawn as a grid, and a syntax-highlighted Swift code block](docs/images/en/live-preview.png)
 
 Only the line with the caret (the second line above) shows markers such as `**` and `` ` ``,
 dimmed; every other line is drawn like a document. Press `⌘E` and the same document appears as
-[plain source](docs/images/source-view.png) — that source is what gets saved, byte for byte.
+[plain source](docs/images/en/source-view.png) — that source is what gets saved, byte for byte.
 The pictures are drawn by the real editor with `make screenshots` (2026-10-30).
 
 **Madi** (마디) is a native Korean word for a joint or a segment — the same word as in
