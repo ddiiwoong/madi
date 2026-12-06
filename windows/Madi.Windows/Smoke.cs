@@ -1716,8 +1716,13 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             var elapsed = started.Elapsed;
             if (translated is null)
             {
-                Check("번역 — 문서 전체를 옮겨 새 창으로", false,
-                    new { seconds = Math.Round(elapsed.TotalSeconds, 1), notes = MainWindow.SmokeNotes.Skip(notesBefore).ToList() });
+                Check("번역 — 문서 전체를 옮겨 새 창으로", false, new
+                {
+                    seconds = Math.Round(elapsed.TotalSeconds, 1),
+                    notes = MainWindow.SmokeNotes.Skip(notesBefore).ToList(),
+                    // 모델 길로 무엇을 주었는가 — 비어 있으면 가로채기가 걸리지 않았다는 뜻이다.
+                    route = MainWindow.ReadTranslationRouteLog(),
+                });
                 return;
             }
             var text = translated is null ? "" : Field(result, "text") ?? "";
@@ -1726,8 +1731,12 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             // 모델이 그 자리에 있고, 앱에 적어 둔 크기와 같다.
             var koen = TranslationModels.For("ko", "en");
             var fetched = koen is not null && TranslationModels.IsReady(koen);
+            var route = MainWindow.ReadTranslationRouteLog();
             Check("번역 — 진짜 릴리스에서 받은 모델이 적어 둔 크기 · 해시로 그 폴더에 있다", fetched,
                 new { folder = koen is null ? null : TranslationModels.FolderFor(koen), ready = fetched });
+            // 일꾼이 그 폴더를 **우리가 준 길로** 읽었다 — 비어 있으면 가로채기가 걸리지 않은 것이다.
+            Check("번역 — 편집기는 껍데기가 준 길로만 모델을 읽는다",
+                route.Count >= 3 && route.All(line => line.EndsWith("200", StringComparison.Ordinal)), route);
 
             // 마크업이 그대로다 — 번역기가 자리표를 잃었으면 여기서 빨개진다(링크 글이 사라지고 조각이 문장 끝에 붙는다).
             var links = Regex.Matches(text, @"\[[^\]]+\]\(https://example\.com/guide\)").Count;
@@ -1780,8 +1789,11 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             var replaced = Field(inPlace, "text") ?? "";
             if (MainWindow.SmokeNotes.Count > notesBeforeInPlace)
             {
-                Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다", false,
-                    MainWindow.SmokeNotes.Skip(notesBeforeInPlace).ToList());
+                Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다", false, new
+                {
+                    notes = MainWindow.SmokeNotes.Skip(notesBeforeInPlace).ToList(),
+                    route = MainWindow.ReadTranslationRouteLog(),
+                });
                 return;
             }
             var hangul = replaced.Count(ch => ch >= '\uac00' && ch <= '\ud7a3');

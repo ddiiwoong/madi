@@ -42,6 +42,15 @@ public sealed partial class MainWindow
     /// <summary>지금 받고 있는 방향 — 한 번에 하나. 두 창에서 같은 방향을 동시에 받지 않게.</summary>
     private static readonly HashSet<string> fetching = [];
 
+    /// <summary>확인 실행만 — 모델 길로 무엇을 주었는가(200 · 404). 가로채기가 걸렸는지는 이 목록이 비었는지로 가린다.</summary>
+    internal static readonly List<string> TranslationRouteLog = [];
+
+    /// <summary>적어 둔 것을 읽는다 — 확인 실행이 사례의 detail로 적는다.</summary>
+    internal static List<string> ReadTranslationRouteLog()
+    {
+        lock (TranslationRouteLog) return [.. TranslationRouteLog];
+    }
+
     /// <summary>
     /// 받아 둔 모델 폴더를 편집기에 잇는다. 창을 띄울 때 한 번(<c>StartAsync</c>).
     /// </summary>
@@ -72,9 +81,12 @@ public sealed partial class MainWindow
             var path = TranslationModels.ResolveRequest(relative);
             // 확인 실행에서는 **무엇을 주었는지** 적어 둔다 — 가로채기가 걸리지 않으면 여기에 아무것도 남지 않고, 그 빈
             // 자리가 '일꾼의 fetch가 왜 막혔나'를 가른 단서였다(2026-12-06).
+            //
+            // `SmokeNotes`에 넣지 않는다 — 그것은 **잘못된 것**을 적는 자리이고, 확인 실행이 "알림이 떴으면 실패"로 읽는다.
+            // 잘 준 것을 거기 적으면 번역이 도는 중에 실패로 읽힌다(그렇게 한 번 헛돌았다).
             if (smoke is not null || SmokeMode)
             {
-                SmokeNotes.Add($"번역 길 {relative} → {(path is not null ? "200" : "404")}");
+                lock (TranslationRouteLog) TranslationRouteLog.Add($"{relative} → {(path is not null ? "200" : "404")}");
             }
             if (path is null)
             {
