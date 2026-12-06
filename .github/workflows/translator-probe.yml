@@ -1,5 +1,6 @@
-# 확인만 — 마디 Windows판(WebView2)에서 Edge의 내장 번역(Translator API)이 열리는지. 가지 probe/webview2-translator에만 있고 머지하지 않는다.
-# 같은 스크립트(windows/probe/translator-probe.js)를 셋으로 돌린다: 마디 그대로 · 마디에 Chromium 기능 이름을 켜서 · Edge 브라우저(대조).
+# 확인만 — 마디 Windows판(WebView2)의 번역 엔진 고르기. 가지 probe/**에만 있고 머지하지 않는다.
+# 가지 probe/bergamot: Edge 내장 번역(Translator API)은 사람의 PC에서도 모든 쌍이 unavailable이었다(2026-12-06). 그래서 Firefox의 번역
+# 엔진(Bergamot, WebAssembly)이 마디의 편집기 페이지에서 도는지 · 얼마나 빠른지 · 번역이 쓸 만한지를 잰다(windows/probe/bergamot-probe.js).
 name: translator-probe
 
 on:
@@ -13,7 +14,7 @@ permissions:
 jobs:
   probe:
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -47,43 +48,52 @@ jobs:
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
           "RAM GB: {0:N1}" -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
-          Get-CimInstance Win32_VideoController | Select-Object Name, AdapterRAM | Format-List
-          foreach ($file in "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "C:\Program Files (x86)\Microsoft\EdgeWebView\Application") {
-            if (Test-Path $file) { Get-ChildItem $file -ErrorAction SilentlyContinue | Select-Object -First 5 Name, VersionInfo | Format-List }
+
+      # Bergamot — @browsermt/bergamot-translator 0.4.9(MPL-2.0)의 일꾼 · wasm과 Firefox가 쓰는 한↔영 모델(Mozilla Remote Settings의
+      # 데스크톱 2.0판, MPL-2.0)을 편집기 폴더의 bergamot\에 둔다. 모델은 models.tsv의 SHA-256과 견준다.
+      - name: Bergamot 넣기
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dest = "out/Madi/editor/bergamot"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $pack = Join-Path $env:RUNNER_TEMP "bergamot-pack"
+          New-Item -ItemType Directory -Force -Path $pack | Out-Null
+          npm pack "@browsermt/bergamot-translator@0.4.9" --pack-destination $pack --silent
+          tar -xzf (Get-ChildItem $pack -Filter *.tgz | Select-Object -First 1).FullName -C $pack
+          Copy-Item "$pack/package/worker/*" $dest
+          Copy-Item windows/probe/bergamot/probe-worker.js $dest
+          foreach ($line in Get-Content windows/probe/bergamot/models.tsv) {
+            $pair, $name, $size, $hash, $url = $line -split "`t"
+            $folder = Join-Path $dest "models/$pair"
+            New-Item -ItemType Directory -Force -Path $folder | Out-Null
+            $file = Join-Path $folder $name
+            Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing
+            $got = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($got -ne $hash -or (Get-Item $file).Length -ne [long]$size) { throw "모델이 다르다: $pair/$name ($got)" }
+            Write-Host "ok $pair/$name $((Get-Item $file).Length)"
           }
-          Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue | Select-Object pv, name | Format-List
+          Get-ChildItem -Recurse $dest | Select-Object FullName, Length | Format-Table -AutoSize
 
-      - name: 마디(WebView2) — 그대로
-        continue-on-error: true
-        run: ./windows/probe/run.ps1 -Name default
-
-      - name: 마디(WebView2) — Chromium 기능 이름을 켜서
-        continue-on-error: true
-        env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--enable-features=TranslationAPI,LanguageDetectionAPI,EdgeTranslationAPI,EdgeLanguageDetectionAPI"
-        run: ./windows/probe/run.ps1 -Name features
-
-      - name: Edge 브라우저 — 대조
-        continue-on-error: true
-        timeout-minutes: 25
-        run: node windows/probe/edge-probe.mjs "$env:RUNNER_TEMP/probe-edge"
+      - name: 마디(WebView2) — Bergamot
+        run: ./windows/probe/run.ps1 -Name bergamot -Script bergamot-probe.js
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: translator-probe
+          name: bergamot-probe
           path: |
             ${{ runner.temp }}/probe-*/translator.json
 
-      # 사람의 Windows PC에서 돌릴 꾸러미 — 풀고 probe.cmd를 두 번 누른다. 러너(Windows Server · GPU 없음)에는 Edge의 번역 엔진이 없다.
+      # 사람의 Windows PC에서 돌릴 꾸러미 — 풀고 probe.cmd를 두 번 누른다. 마디 안의 editor\bergamot\에 모델까지 들어 있다(약 140MB).
       - name: PC용 꾸러미
         run: |
-          $pack = Join-Path $env:RUNNER_TEMP "madi-translator-probe"
+          $pack = Join-Path $env:RUNNER_TEMP "madi-bergamot-probe"
           New-Item -ItemType Directory -Force -Path $pack | Out-Null
           Copy-Item -Recurse out/Madi (Join-Path $pack "Madi")
-          Copy-Item windows/probe/probe.cmd, windows/probe/translator-probe.js $pack
+          Copy-Item windows/probe/probe.cmd $pack
+          Copy-Item windows/probe/bergamot-probe.js (Join-Path $pack "translator-probe.js")
 
       - uses: actions/upload-artifact@v4
         with:
-          name: madi-translator-probe
-          path: ${{ runner.temp }}/madi-translator-probe
+          name: madi-bergamot-probe
+          path: ${{ runner.temp }}/madi-bergamot-probe
