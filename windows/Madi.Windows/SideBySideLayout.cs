@@ -94,4 +94,30 @@ public static class SideBySideLayout
         var y = Math.Clamp(bounds.Y, area.Y, Math.Max(area.Y, area.Bottom - height));
         return new Rect(x, y, width, height);
     }
+
+    // MARK: 나란히 보는 동안 최대화하지 않기
+
+    /// <summary>창 스타일의 최대화 단추 비트(<c>WS_MAXIMIZEBOX</c>). 이것이 없는 창은 Windows가 제목 막대 두 번 누르기 ·
+    /// Win+↑ · 위 끝으로 끌기로 최대화하지 않는다.</summary>
+    public const long MaximizeBox = 0x00010000;
+
+    /// <summary><c>WM_SYSCOMMAND</c> — 시스템 메뉴 · 제목 막대 두 번 누르기 · <c>SystemCommands.MaximizeWindow</c>가 보내는 것.</summary>
+    public const int SysCommand = 0x0112;
+
+    /// <summary><c>SC_MAXIMIZE</c>. 아래 네 비트는 Windows가 쓰는 자리다(두 번 누르기는 <c>0xF032</c>) — 가려 본다.</summary>
+    public const int ScMaximize = 0xF030;
+
+    /// <summary>짝지은 동안의 스타일 — 최대화 단추 비트만 뺀다(크기 바꾸기 · 최소화는 그대로).</summary>
+    public static long WithoutMaximizeBox(long style) => style & ~MaximizeBox;
+
+    /// <summary>
+    /// 끝낼 때의 스타일 — 지금 스타일에 <b>켜기 전의 최대화 단추 비트</b>만 되돌린다. 그 사이 다른 비트가 바뀌었으면 그것은
+    /// 지금 값을 따른다(켜기 전 스타일 전체를 덮어쓰지 않는다).
+    /// </summary>
+    public static long RestoreMaximizeBox(long current, long before) =>
+        (current & ~MaximizeBox) | (before & MaximizeBox);
+
+    /// <summary>이 창 메시지를 삼킬까 — 짝지은 동안의 <c>WM_SYSCOMMAND SC_MAXIMIZE</c>만.</summary>
+    public static bool SwallowsMaximize(bool paired, int message, long wParam) =>
+        paired && message == SysCommand && (wParam & 0xFFF0) == ScMaximize;
 }

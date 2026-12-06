@@ -2032,8 +2032,94 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                     retranslated != textBefore && retranslated.Length > 0,
                     new { before = textBefore.Length, after = retranslated.Length });
 
-                // 화면 전체 한 장 — 두 창이 옆에 붙은 모습.
+                // 4½) 짝지은 동안은 **두 창 다** 최대화하지 않는다(사용자 — "나란히 볼때 최대화 안되게 해주면 안됨?").
+                //     길마다 창마다: SystemCommands(시스템 메뉴와 같은 SC_MAXIMIZE를 올린다) · 단추 누르기 · WM_SYSCOMMAND를 바로 ·
+                //     코드의 WindowState. 뒤에는 두 창 다 보통 · 우리가 놓은 자리 그대로 · 겹침 없음 · WS_MAXIMIZEBOX 없음 · 단추 꺼짐.
+                //     어느 막이 잡았는지(훅이 삼킴 · StateChanged가 되돌림)를 함께 적는다 — 망가뜨려 보기가 그것을 가린다.
+                bool Placed(MainWindow target) => target.SideBySideAssigned is { } at
+                    && SideBySideLayout.StillPlaced(at, new System.Windows.Rect(target.Left, target.Top, target.Width, target.Height));
+                bool Locked(MainWindow target) => WindowFrame.Style(target) is { } style
+                    && (style & SideBySideLayout.MaximizeBox) == 0 && !target.Chrome.Maximize.IsEnabled;
+                string StyleText(MainWindow target) => WindowFrame.Style(target) is { } style ? $"0x{style:X8}" : "없음";
+                Check("나란히 보기 — 짝지으면 두 창 다 최대화 단추가 꺼지고(툴팁으로 까닭을) WS_MAXIMIZEBOX가 빠진다",
+                    Locked(window) && Locked(pane)
+                    && Equals(window.Chrome.Maximize.ToolTip, TitleBar.MaximizeLockedTip) && Equals(pane.Chrome.Maximize.ToolTip, TitleBar.MaximizeLockedTip)
+                    && System.Windows.Controls.ToolTipService.GetShowOnDisabled(pane.Chrome.Maximize),
+                    new { source = StyleText(window), translation = StyleText(pane), tip = pane.Chrome.Maximize.ToolTip });
+                (string Way, Action<MainWindow> Act)[] ways =
+                [
+                    ("SystemCommands.MaximizeWindow", target => SystemCommands.MaximizeWindow(target)),
+                    ("최대화 단추 누르기", target => target.Chrome.Maximize.RaiseEvent(
+                        new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))),
+                    ("WM_SYSCOMMAND SC_MAXIMIZE", target => WindowFrame.SendSysCommand(target, SideBySideLayout.ScMaximize)),
+                    ("WindowState = Maximized", target => target.WindowState = WindowState.Maximized),
+                ];
+                foreach (var (role, target) in new[] { ("원문", window), ("번역본", pane) })
+                {
+                    foreach (var (way, act) in ways)
+                    {
+                        var swallowed = target.SideBySideMaximizeSwallowed;
+                        var reverted = target.SideBySideMaximizeReverted;
+                        act(target);
+                        await Task.Delay(800);
+                        var overlapNow = SideBySideLayout.OverlapArea(WindowFrame.Bounds(window), WindowFrame.Bounds(pane));
+                        Check($"나란히 보기 — 짝지은 동안 {role} 창은 {way}로 최대화되지 않는다",
+                            window.WindowState == WindowState.Normal && pane.WindowState == WindowState.Normal
+                            && Placed(window) && Placed(pane) && overlapNow <= 2 * 2 && Locked(window) && Locked(pane),
+                            new
+                            {
+                                source = window.WindowState.ToString(), translation = pane.WindowState.ToString(),
+                                placed = new { source = Placed(window), translation = Placed(pane) }, overlap = overlapNow,
+                                style = new { source = StyleText(window), translation = StyleText(pane) },
+                                swallowed = target.SideBySideMaximizeSwallowed - swallowed,
+                                reverted = target.SideBySideMaximizeReverted - reverted,
+                            });
+                    }
+                }
+                // 화면 전체 한 장 — 두 창이 옆에 붙은 모습(꺼진 최대화 단추가 두 창에 보인다).
                 WindowFrame.CaptureScreen(Path.Combine(directory, "sidebyside.png"));
+
+                // OS의 길 — Win+↑ · 제목 막대를 위 끝으로 끌기. 진짜 키보드 · 마우스라 맨 앞 창이어야 한다(번역본 창에서 잰다 —
+                // 원문 창은 끌면 자리가 바뀌어 '끄면 원래 자리' 검사가 다른 것을 보게 된다).
+                {
+                    pane.Activate();
+                    await Task.Delay(500);
+                    var front = WindowFrame.IsForeground(pane);
+                    var swallowed = pane.SideBySideMaximizeSwallowed;
+                    var reverted = pane.SideBySideMaximizeReverted;
+                    WindowFrame.PressWindowsUp();
+                    await Task.Delay(1000);
+                    var detail = new
+                    {
+                        front, state = pane.WindowState.ToString(), placed = Placed(pane), bounds = Box(WindowFrame.Bounds(pane)),
+                        swallowed = pane.SideBySideMaximizeSwallowed - swallowed, reverted = pane.SideBySideMaximizeReverted - reverted,
+                    };
+                    notes.Add($"나란히 보기 — Win+↑: {detail}");
+                    Check("나란히 보기 — 짝지은 동안 Win+↑로 번역본 창이 최대화되지 않는다",
+                        pane.WindowState == WindowState.Normal && Placed(pane), detail);
+                }
+                {
+                    pane.Activate();
+                    await Task.Delay(500);
+                    Point Screen(FrameworkElement element, double x, double y) => element.PointToScreen(new Point(x, y));
+                    var grip = Screen(pane.Chrome, 80, 20);
+                    var hit = WindowFrame.HitTest(pane, grip);
+                    var front = WindowFrame.IsForeground(pane);
+                    var swallowed = pane.SideBySideMaximizeSwallowed;
+                    var reverted = pane.SideBySideMaximizeReverted;
+                    var areaTop = WindowFrame.WorkArea(pane).Top;
+                    await Task.Run(() => WindowFrame.Drag(grip, new Point(grip.X, areaTop)));
+                    await Task.Delay(1000);
+                    var detail = new
+                    {
+                        front, hit, from = $"{grip.X},{grip.Y}", to = $"{grip.X},{areaTop}", state = pane.WindowState.ToString(),
+                        bounds = Box(WindowFrame.Bounds(pane)),
+                        swallowed = pane.SideBySideMaximizeSwallowed - swallowed, reverted = pane.SideBySideMaximizeReverted - reverted,
+                    };
+                    notes.Add($"나란히 보기 — 위 끝으로 끌기: {detail}");
+                    Check("나란히 보기 — 짝지은 동안 제목 막대를 위 끝으로 끌어도 번역본 창이 최대화되지 않는다",
+                        pane.WindowState == WindowState.Normal, detail);
+                }
 
                 // 5) 끄면 번역본 창이 닫히고 원문 창이 원래 자리로 온다.
                 window.Run("translateSideBySide");
@@ -2048,6 +2134,20 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 Check("나란히 보기 — 끄면 원문 창의 짝도 끊긴다",
                     Field(Child(ended, "sideBySide"), "role") == "none" && window.SideBySidePartner is null,
                     Child(ended, "sideBySide"));
+
+                // 끄면 바로 다시 최대화할 수 있다 — 스타일 · 단추 · 툴팁이 돌아오고 SystemCommands로 정말 최대화된다(그리고 되돌린다).
+                {
+                    var styleAfter = WindowFrame.Style(window) ?? 0;
+                    var enabledAfter = window.Chrome.Maximize.IsEnabled;
+                    var tipAfter = window.Chrome.Maximize.ToolTip as string;
+                    SystemCommands.MaximizeWindow(window);
+                    var maximizedAgain = await Until(() => window.WindowState == WindowState.Maximized ? "최대화" : null, 5);
+                    window.WindowState = WindowState.Normal;
+                    await Task.Delay(500);
+                    Check("나란히 보기 — 끄면 최대화가 다시 된다(WS_MAXIMIZEBOX · 단추 켜짐 · SystemCommands로 최대화)",
+                        (styleAfter & SideBySideLayout.MaximizeBox) != 0 && enabledAfter && tipAfter == "최대화" && maximizedAgain is not null,
+                        new { style = $"0x{styleAfter:X8}", enabled = enabledAfter, tip = tipAfter, maximizedAgain });
+                }
 
                 // 6) **원문 창이 최대화돼 있을 때** — 사용자가 "새 창이 안 보인다"고 한 자리다. 최대화한 창은 화면을 다
                 //    덮으므로, 번역본 창이 앞에 오지 않으면 그 뒤에 숨는다. 같은 문서를 다시 옮기므로 번역은 캐시에서 온다
@@ -2088,6 +2188,18 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 Check("나란히 보기 — 최대화였던 원문 창도 풀려 번역본 창과 겹치지 않는다",
                     window.WindowState == WindowState.Normal && maximized.SourceInside && maximized.Overlap <= 2 * 2,
                     new { state = window.WindowState.ToString(), maximized.Overlap, maximized.SourceInside });
+                {
+                    var swallowed = window.SideBySideMaximizeSwallowed;
+                    WindowFrame.SendSysCommand(window, SideBySideLayout.ScMaximize);
+                    await Task.Delay(800);
+                    Check("나란히 보기 — 최대화였던 원문 창도 짝지은 동안은 최대화되지 않는다(두 창 다 잠김)",
+                        Locked(window) && Locked(second) && window.WindowState == WindowState.Normal && Placed(window),
+                        new
+                        {
+                            source = StyleText(window), translation = StyleText(second), state = window.WindowState.ToString(),
+                            swallowed = window.SideBySideMaximizeSwallowed - swallowed,
+                        });
+                }
 
                 // 끄면 원문 창이 **최대화로** 돌아온다 — 켜기 전 상태가 그것이었다.
                 window.Run("translateSideBySide");

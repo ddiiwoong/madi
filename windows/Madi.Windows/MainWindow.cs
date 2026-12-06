@@ -126,6 +126,8 @@ public sealed partial class MainWindow : Window
         titleBar.Minimize.Click += (_, _) => SystemCommands.MinimizeWindow(this);
         titleBar.Maximize.Click += (_, _) =>
         {
+            // 나란히 보는 동안은 단추가 꺼져 있다 — 그래도 누름이 오면(자동화 등) 최대화하지 않는다.
+            if (MaximizeBlocked) return;
             if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
             else SystemCommands.MaximizeWindow(this);
         };
@@ -154,8 +156,16 @@ public sealed partial class MainWindow : Window
         Content = frame;
         FitFrame();
         ApplyChrome(ChromeColors.Load(Store.HostText("chrome")));
-        StateChanged += (_, _) => FitFrame();
-        SourceInitialized += (_, _) => WindowFrame.Apply(this, titleBar.Colors);
+        StateChanged += (_, _) =>
+        {
+            FitFrame();
+            HoldSideBySideState();
+        };
+        SourceInitialized += (_, _) =>
+        {
+            WindowFrame.Apply(this, titleBar.Colors);
+            System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(SideBySideHook);
+        };
 
         if (options.SmokeDirectory is { } directory) smoke = new SmokeRun(this, directory);
         Windows.Add(this);

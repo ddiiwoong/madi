@@ -65,6 +65,10 @@ public sealed partial class MainWindow
         Link(translation);
         translation.Show();
         PlaceSideBySide(translation);
+        // 짝지은 동안 두 창 다 최대화하지 않는다 — 최대화한 창 하나가 화면을 다 덮으면 '나란히'가 아니다(사용자 —
+        // "나란히 볼때 최대화 안되게 해주면 안됨?"). 놓은 뒤에 잠근다: 원문 창의 최대화를 푸는 것이 먼저다.
+        LockMaximize(true);
+        translation.LockMaximize(true);
         Post(new { type = "sideBySideRole", role = "source" });
         // 번역본 창을 **앞으로** — 여기서 한다. `Show()`가 앞에 띄우지만 그 바로 뒤 `PlaceSideBySide`가 원문 창의
         // 최대화를 푸는데(`WindowState = Normal`), Windows는 최대화를 풀 때 그 창을 앞으로 올린다 — 그러면 막 띄운
@@ -139,6 +143,10 @@ public sealed partial class MainWindow
         if (partner is null) return;
         sideBySidePartner = null;
         partner.sideBySidePartner = null;
+        // 짝을 끊은 **뒤에** 최대화를 푼다 — 그래야 아래 되돌리기가 원문 창을 다시 최대화할 수 있다(짝이 남아 있으면
+        // 그물이 그것을 도로 푼다). 닫히는 이 창은 창 손잡이가 이미 없어 스타일은 건너뛴다.
+        LockMaximize(false);
+        partner.LockMaximize(false);
         if (partner.editorReady) partner.Post(new { type = "sideBySideRole", role = "none" });
         if (sideBySideIsTranslation) partner.RestoreAfterSideBySide();
         sideBySideBefore = null;
@@ -174,6 +182,73 @@ public sealed partial class MainWindow
         Top = before.Bounds.Y;
         Width = before.Bounds.Width;
         Height = before.Bounds.Height;
+    }
+
+    // MARK: 짝지은 동안 최대화하지 않기
+    //
+    // 길이 넷이라 셋으로 막는다. (1) 제목 막대의 최대화 단추는 꺼 둔다. (2) 창 스타일에서 WS_MAXIMIZEBOX를 뺀다 — 그러면
+    // Windows가 제목 막대 두 번 누르기 · Win+↑ · 위 끝으로 끌기로 최대화하지 않는다. (3) 그래도 오는 WM_SYSCOMMAND SC_MAXIMIZE
+    // (SystemCommands.MaximizeWindow · 시스템 메뉴)는 훅에서 삼키고, 코드의 `WindowState = Maximized`(ShowWindow는 스타일을
+    // 보지 않는다)는 StateChanged에서 되돌린다. 최소화 · 크기 바꾸기 · 옮기기 · Win+←/→는 그대로다.
+
+    /// <summary>켜기 전의 창 스타일 — 끝낼 때 최대화 단추 비트를 이것으로 되돌린다.</summary>
+    private long? sideBySideStyleBefore;
+
+    /// <summary>지금 최대화를 막는가 — 짝지은 동안.</summary>
+    private bool MaximizeBlocked => sideBySidePartner is not null;
+
+    /// <summary>확인 실행이 본다 — 훅이 삼킨 SC_MAXIMIZE 수, StateChanged가 되돌린 최대화 수.</summary>
+    internal int SideBySideMaximizeSwallowed { get; private set; }
+
+    internal int SideBySideMaximizeReverted { get; private set; }
+
+    /// <summary>확인 실행이 본다 — 우리가 놓은 자리.</summary>
+    internal Rect? SideBySideAssigned => sideBySideAssigned;
+
+    private void LockMaximize(bool locked)
+    {
+        titleBar.SetMaximizeLocked(locked);
+        if (locked)
+        {
+            if (WindowFrame.Style(this) is not { } style) return;
+            sideBySideStyleBefore ??= style;
+            WindowFrame.SetStyle(this, SideBySideLayout.WithoutMaximizeBox(style));
+            return;
+        }
+        var before = sideBySideStyleBefore;
+        sideBySideStyleBefore = null;
+        if (before is not { } original || WindowFrame.Style(this) is not { } now) return;
+        WindowFrame.SetStyle(this, SideBySideLayout.RestoreMaximizeBox(now, original));
+    }
+
+    private IntPtr SideBySideHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (SideBySideLayout.SwallowsMaximize(MaximizeBlocked, message, wParam.ToInt64()))
+        {
+            SideBySideMaximizeSwallowed++;
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// 마지막 그물 — 짝지은 동안 최대화가 되었으면 보통으로 되돌리고 우리가 놓은 자리에 다시 둔다. StateChanged 안에서
+    /// 바로 바꾸지 않고 한 박자 뒤에 한다(WM_SIZE를 처리하는 중에 ShowWindow를 다시 부르지 않게).
+    /// </summary>
+    private void HoldSideBySideState()
+    {
+        if (!MaximizeBlocked || WindowState != WindowState.Maximized) return;
+        SideBySideMaximizeReverted++;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!MaximizeBlocked || WindowState != WindowState.Maximized) return;
+            WindowState = WindowState.Normal;
+            if (sideBySideAssigned is not { } placed) return;
+            Left = placed.X;
+            Top = placed.Y;
+            Width = placed.Width;
+            Height = placed.Height;
+        });
     }
 
     // MARK: 짝지은 창에 넘기기
