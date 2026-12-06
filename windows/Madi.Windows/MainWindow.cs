@@ -28,7 +28,7 @@ public sealed record DocumentState(string Name, string? Path, bool Dirty, bool C
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    internal const string AppHost = "app.madi";
+    public const string AppHost = "app.madi";
     private static readonly List<MainWindow> Windows = [];
     private static Task<CoreWebView2Environment>? environment;
 

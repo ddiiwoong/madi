@@ -13,46 +13,31 @@ namespace Madi;
 /// 번역 자체는 편집기 안에서 돈다(Bergamot wasm, <c>editor/translate.ts</c>). 문서는 PC 밖으로 나가지 않는다 — 네트워크로
 /// 나가는 길은 여기, 모델 파일 받기뿐이고 그것도 사람이 받겠다고 한 뒤에만 한 번이다.
 ///
-/// <b>모델을 왜 가상 호스트 매핑으로 열지 않는가</b>(재서 고른 것): 둘을 견줬다.
-/// 1. 두 번째 가상 호스트(<c>models.madi</c> → 그 폴더): 일꾼의 <c>fetch</c>는 <c>app.madi</c>에서 <c>models.madi</c>로 가는
-///    <b>다른 출처</b> 요청이라, <c>CoreWebView2HostResourceAccessKind.Allow</c>로 열어야 CORS를 지난다. 그러면 그 폴더가
-///    출처를 가리지 않고 열린다.
-/// 2. <see cref="CoreWebView2.WebResourceRequested"/>로 <b>같은 출처</b>의 길(<c>https://app.madi/translation-models/…</c>)을
-///    가로채 파일을 직접 준다: 다른 출처가 아니므로 CORS가 없고, 무엇을 주는지 이 코드가 한 줄씩 정한다 — 목록에 있는 그
-///    파일 이름만 받는다(<see cref="TranslationModels.ResolveRequest"/>). 경로를 거슬러 올라가는 길이 없다.
+/// <b>모델을 어떻게 편집기에 열어 주는가</b> — 세 가지를 재서 골랐다(2026-12-06, CI의 확인 실행으로).
 ///
-/// 2번을 골랐다. 이 Mac에는 WebView2가 없어 가로채기가 실제로 걸리는지는 CI의 확인 실행이 재 준다 — 걸리지 않으면 일꾼의
-/// fetch가 404를 받아 번역이 실패하므로, 그 확인 실행이 빨개진다(조용히 넘어가지 않는다).
+/// 1. <b>같은 출처의 길을 가로채기</b>(<c>https://app.madi/translation-models/…</c> + <see cref="CoreWebView2.WebResourceRequested"/>):
+///    **되지 않는다.** 가상 호스트 매핑이 걸린 호스트의 요청은 그 매핑이 아래 단계에서 풀어 버려 이 사건이 아예 오지 않았다 —
+///    확인 실행에서 "번역 길 …" 줄이 하나도 남지 않았고(실행 47616800944) 일꾼은 <c>TypeError: Failed to fetch</c>를 받았다.
+///    같은 실행에서 wasm은 잘 실렸으므로(엔진 단계는 지났다) <b>일꾼의 fetch 자체는 매핑으로도 된다</b>는 것도 함께 알았다.
+/// 2. <b>두 번째 가상 호스트</b>(<c>models.madi</c> → 그 폴더, <c>HostResourceAccessKind.Allow</c>): 되지만 CORS를 열려고
+///    그 폴더를 **출처를 가리지 않고** 열게 된다.
+/// 3. <b>매핑이 걸리지 않은 호스트를 가로채기</b>(<c>https://models.madi/…</c> + <c>WebResourceRequested</c>): 매핑이 없으니
+///    사건이 오고, 무엇을 주는지 이 코드가 한 줄씩 정한다 — 목록에 있는 **그 파일 이름만**(<see cref="TranslationModels.ResolveRequest"/>),
+///    CORS도 <c>*</c>가 아니라 <c>https://app.madi</c> 하나만 적는다. 경로를 거슬러 올라가는 길이 없다.
 ///
-/// <b>엔진 파일(wasm · 일꾼)도 같은 길로 준다</b>(2026-12-06, CI 47615944282에서 재서 알았다): 가상 호스트 매핑을
-/// <see cref="CoreWebView2HostResourceAccessKind.Deny"/>로 둔 채로는 **일꾼의 <c>fetch</c>가 막힌다** — 확인 실행이
-/// <c>Failed to fetch</c>로 빨개졌다. 일꾼을 띄우는 것과 <c>importScripts</c>는 되는데(그것은 스크립트 싣기다) 일꾼이 wasm을
-/// 받는 <c>fetch</c>는 매핑의 출처 검사에 걸린다. 앞서 한 Bergamot 확인(가지 <c>probe/bergamot</c>)은 **평범한 HTTP 서버**에서
-/// 돌았으므로 이 점을 재지 못했다 — 같은 CSP였을 뿐이다.
-///
-/// 그래서 매핑을 <c>Allow</c>로 넓히지 않고(그러면 편집기 폴더가 출처를 가리지 않고 열린다) <c>/bergamot/</c>도 여기서
-/// 가로채 **목록에 있는 다섯 파일만** 준다. wasm은 <c>application/wasm</c>으로 준다 — <c>instantiateStreaming</c>이 그
-/// 형식을 요구한다.
+/// 3번을 골랐다. 엔진 파일(wasm · 일꾼)은 편집기 묶음 안에 있으므로 전처럼 <c>app.madi</c> 매핑이 준다 — 1번에서 그것이
+/// 되는 것을 쟀다.
 /// </summary>
 public sealed partial class MainWindow
 {
-    /// <summary>편집기가 모델을 읽는 길. <see cref="AppHost"/>와 같은 출처다 — 편집기의 `models.ts`도 이 길을 쓴다.</summary>
-    public const string TranslationPath = "/translation-models/";
-
-    /// <summary>번역 엔진(wasm · 일꾼)을 읽는 길. 편집기 묶음의 <c>bergamot/</c> 폴더다.</summary>
-    public const string EnginePath = "/bergamot/";
-
     /// <summary>
-    /// 그 길로 줄 수 있는 파일과 그 형식. 목록에 없는 이름은 404다 — 편집기 폴더를 아무렇게나 열어 주지 않는다.
-    /// (라이선스 전문은 사람이 읽는 것이라 페이지가 받을 이유가 없다 — 묶음에는 들어 있고 이 길로는 주지 않는다.)
+    /// 편집기가 모델을 읽는 호스트. <b>폴더에 매핑하지 않는다</b> — 매핑이 걸리면 <c>WebResourceRequested</c>가 오지 않는다.
+    /// 편집기의 <c>core/translation/models.ts</c>도 이 주소를 쓴다.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> EngineFiles = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["worker.js"] = "text/javascript; charset=utf-8",
-        ["translator-worker.js"] = "text/javascript; charset=utf-8",
-        ["bergamot-translator-worker.js"] = "text/javascript; charset=utf-8",
-        ["bergamot-translator-worker.wasm"] = "application/wasm",
-    };
+    public const string ModelHost = "models.madi";
+
+    /// <summary>편집기가 쓰는 주소의 머리 — 두 판이 같은 글을 보아야 한다.</summary>
+    public const string ModelUrlPrefix = "https://" + ModelHost + "/";
 
     /// <summary>지금 받고 있는 방향 — 한 번에 하나. 두 창에서 같은 방향을 동시에 받지 않게.</summary>
     private static readonly HashSet<string> fetching = [];
@@ -62,63 +47,48 @@ public sealed partial class MainWindow
     /// </summary>
     private void AddTranslationRoute()
     {
-        foreach (var path in new[] { TranslationPath, EnginePath })
-        {
-            Core.AddWebResourceRequestedFilter($"https://{AppHost}{path}*", CoreWebView2WebResourceContext.All);
-        }
+        // 모든 요청 갈래에서 — 전용 일꾼은 `Document`에 든다지만(문서가 그렇게 적는다) 공유 · 서비스 일꾼까지 함께 받는다.
+        Core.AddWebResourceRequestedFilter($"{ModelUrlPrefix}*", CoreWebView2WebResourceContext.All,
+            CoreWebView2WebResourceRequestSourceKinds.All);
         Core.WebResourceRequested += OnTranslationResourceRequested;
     }
 
-    /// <summary>번역 엔진 파일이 든 폴더 — 편집기 묶음 안이다.</summary>
-    private static string EngineFolder => Path.Combine(AppContext.BaseDirectory, "editor", "bergamot");
+    /// <summary>
+    /// 모델 응답에 붙이는 머리. CORS는 <c>*</c>가 아니라 <b>편집기의 출처 하나만</b> 적는다 — 이 길은 그 페이지의 일꾼이
+    /// 쓰는 것이고, 다른 아무 곳에도 열어 줄 이유가 없다.
+    /// </summary>
+    private const string ModelHeaders =
+        "Content-Type: application/octet-stream\r\n"
+        + "Access-Control-Allow-Origin: https://" + AppHost + "\r\n"
+        + "Cache-Control: no-store";
 
     private void OnTranslationResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
         try
         {
             var uri = new Uri(e.Request.Uri);
-            if (!string.Equals(uri.Host, AppHost, StringComparison.OrdinalIgnoreCase)) return;
-            var relative = Uri.UnescapeDataString(uri.AbsolutePath);
-            var (path, type) = Resolve(relative);
-            // 확인 실행에서는 **무엇을 주었는지** 적어 둔다 — 가로채기가 걸리지 않으면 여기에 아무것도 남지 않고, 그것이
-            // '일꾼의 fetch가 왜 막혔나'를 가르는 단 하나의 단서다(2026-12-06에 그것이 없어 두 번 헤맸다).
+            if (!string.Equals(uri.Host, ModelHost, StringComparison.OrdinalIgnoreCase)) return;
+            var relative = Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
+            var path = TranslationModels.ResolveRequest(relative);
+            // 확인 실행에서는 **무엇을 주었는지** 적어 둔다 — 가로채기가 걸리지 않으면 여기에 아무것도 남지 않고, 그 빈
+            // 자리가 '일꾼의 fetch가 왜 막혔나'를 가른 단서였다(2026-12-06).
             if (smoke is not null || SmokeMode)
             {
-                SmokeNotes.Add($"번역 길 {relative} → {(path is not null ? $"200 {type}" : type is null ? "매핑에 넘김" : "404")}"
-                    + $" (출처 {e.Request.Uri})");
+                SmokeNotes.Add($"번역 길 {relative} → {(path is not null ? "200" : "404")}");
             }
             if (path is null)
             {
-                if (type is null) return;        // 우리 길이 아니다 — 매핑이 주게 둔다
-                e.Response = Core.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", "");
+                // 404에도 CORS 머리를 붙인다 — 없으면 일꾼이 상태 대신 알 수 없는 실패를 받는다.
+                e.Response = Core.Environment.CreateWebResourceResponse(Stream.Null, 404, "Not Found", ModelHeaders);
                 return;
             }
             var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            e.Response = Core.Environment.CreateWebResourceResponse(stream, 200, "OK",
-                $"Content-Type: {type}\r\nCache-Control: no-store");
+            e.Response = Core.Environment.CreateWebResourceResponse(stream, 200, "OK", ModelHeaders);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or UriFormatException)
         {
-            e.Response = Core.Environment.CreateWebResourceResponse(Stream.Null, 500, "Internal Server Error", "");
+            e.Response = Core.Environment.CreateWebResourceResponse(Stream.Null, 500, "Internal Server Error", ModelHeaders);
         }
-    }
-
-    /// <summary>
-    /// 우리가 주는 길인가, 그러면 어느 파일이고 어떤 형식인가. 우리 길이 아니면 둘 다 null(매핑이 준다), 우리 길인데 목록에
-    /// 없으면 파일만 null(404).
-    /// </summary>
-    public static (string? Path, string? Type) Resolve(string absolutePath)
-    {
-        if (absolutePath.StartsWith(TranslationPath, StringComparison.Ordinal))
-        {
-            // 모델 바이트는 일꾼이 wasm 엔진에 그대로 넘긴다 — 형식을 보지 않지만 적어 둔다.
-            return (TranslationModels.ResolveRequest(absolutePath[TranslationPath.Length..]), "application/octet-stream");
-        }
-        if (!absolutePath.StartsWith(EnginePath, StringComparison.Ordinal)) return (null, null);
-        var name = absolutePath[EnginePath.Length..];
-        if (!EngineFiles.TryGetValue(name, out var type)) return (null, "");
-        var path = Path.Combine(EngineFolder, name);
-        return (File.Exists(path) ? path : null, type);
     }
 
     /// <summary>받아 둔 방향을 편집기에 알린다 — 켤 때 한 번, 받은 뒤에 다시.</summary>

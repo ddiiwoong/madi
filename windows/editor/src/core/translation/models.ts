@@ -28,8 +28,14 @@ export const modelRelease: string = catalog.release;
 /** 마디가 모델을 가지고 있는 방향들. */
 export const modelDirections: readonly ModelDirection[] = catalog.directions;
 
-/** 편집기가 일꾼에게 주는 주소의 머리. 껍데기가 이 길을 그 모델 폴더로만 이어 준다. */
-export const modelUrlPrefix = "/translation-models/";
+/**
+ * 일꾼이 모델을 받는 주소의 머리 — 껍데기(`MainWindow.ModelHost`)와 **같은 글이어야 한다**.
+ *
+ * 왜 편집기와 다른 호스트인가(2026-12-06에 CI에서 재서 알았다): 편집기 호스트(`app.madi`)는 폴더에 매핑돼 있고, 매핑이
+ * 걸린 호스트의 요청은 그 매핑이 아래 단계에서 풀어 버려 껍데기의 가로채기가 아예 오지 않는다. 그래서 매핑이 없는 호스트를
+ * 쓰고, 껍데기가 목록에 있는 파일만 돌려준다(CORS도 편집기 출처 하나만 적는다). 자세한 까닭은 `MainWindow.Translation.cs`.
+ */
+export const modelUrlPrefix = "https://models.madi/";
 
 export function modelDirection(direction: TranslationDirection): ModelDirection | null {
   return modelDirections.find((candidate) => sameDirection(candidate, direction)) ?? null;
