@@ -161,7 +161,8 @@ public sealed class TranslationTests : IDisposable
         Assert.Empty(Directory.GetFiles(TranslationModels.FolderFor(direction, root), "*" + UpdateInstall.PartialSuffix));
         // 넘겨 준 곳으로 다시 물었다 — 파일마다 두 번(원래 주소 · 넘겨 준 곳).
         Assert.Equal(6, transport.Asked.Count);
-        // 진행은 0에서 1까지, 뒤로 가지 않는다.
+        // 진행은 0에서 1까지 **뒤로 가지 않고** 1에서 끝난다 — 진행 막대가 1까지 갔다가 되돌아가지 않게
+        // (망가뜨려 보기 실행에서 `Progress<long>`의 늦은 보고가 그렇게 만드는 것을 봤다).
         var reported = seen.Seen;
         Assert.NotEmpty(reported);
         Assert.Equal(1.0, reported[^1], 3);

@@ -128,6 +128,7 @@ public static class TranslationModels
         var folder = FolderFor(direction, root);
         var limits = new HashedDownload.Limits(MaxBytes, Timeout, UpdateDownload.MaxHops, HashedDownload.GithubHosts);
         var total = direction.TotalBytes;
+        var share = new Share(progress, total);
         long done = 0;
         foreach (var file in direction.Files)
         {
@@ -137,17 +138,47 @@ public static class TranslationModels
             if (existing.Exists && existing.Length == file.Bytes)
             {
                 done += file.Bytes;
-                progress?.Report(Math.Min(1, (double)done / total));
+                share.Report(done);
                 continue;
             }
-            var at = done;
             var url = new Uri(baseUrl ?? BaseUrl, file.Name);
             await HashedDownload.FetchAsync(url, file.Sha256, file.Bytes, folder, file.Name, userAgentVersion, limits,
-                message => new Failure(message),
-                new Progress<long>(bytes => progress?.Report(Math.Min(1, (double)(at + bytes) / total))),
-                token, transport);
+                message => new Failure(message), share.Within(done), token, transport);
             done += file.Bytes;
-            progress?.Report(Math.Min(1, (double)done / total));
+            share.Report(done);
+        }
+    }
+
+    /// <summary>
+    /// 받은 바이트를 0에서 1까지의 몫으로 바꿔 알린다. <b>뒤로 가지 않는다.</b>
+    ///
+    /// 왜 <c>Progress&lt;T&gt;</c>를 쓰지 않는가(2026-12-06, 망가뜨려 보기 실행에서 봄): 그것은 핸들러를 스레드 풀에서 부르므로
+    /// 파일 안의 바이트 보고가 "이 파일을 다 받았다" 뒤에 늦게 도착한다 — 진행 막대가 1까지 갔다가 0.875로 되돌아갔다. 여기서는
+    /// 부르는 자리에서 바로 전하고, 지난 값보다 작은 것은 버린다.
+    /// </summary>
+    private sealed class Share(IProgress<double>? outer, long total)
+    {
+        private readonly object gate = new();
+        private double highest;
+
+        public void Report(long bytes)
+        {
+            if (outer is null || total <= 0) return;
+            var fraction = Math.Clamp((double)bytes / total, 0, 1);
+            lock (gate)
+            {
+                if (fraction <= highest) return;
+                highest = fraction;
+            }
+            outer.Report(fraction);
+        }
+
+        /// <summary>한 파일의 받기 안에서 쓰는 받개 — 그 파일 앞까지 받은 바이트에 더해 센다.</summary>
+        public IProgress<long> Within(long before) => new Offset(this, before);
+
+        private sealed class Offset(Share share, long before) : IProgress<long>
+        {
+            public void Report(long bytes) => share.Report(before + bytes);
         }
     }
 
