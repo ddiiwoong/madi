@@ -145,8 +145,9 @@ public sealed class TranslationTests : IDisposable
     {
         var (direction, bodies) = Small();
         var transport = new FileTransport(bodies) { Redirect = new Uri("https://release-assets.githubusercontent.com/x?sig=abc") };
-        var seen = new List<double>();
-        await TranslationModels.FetchAsync(direction, "0.1.7", new Progress<double>(seen.Add),
+        // `Progress<T>`는 스레드 풀에서 부른다 — 받으면서 자주 알리므로 목록이 섞여 터졌다(CI에서 봄). 바로 부르는 것으로 센다.
+        var seen = new Collect();
+        await TranslationModels.FetchAsync(direction, "0.1.7", seen,
             transport: transport, baseUrl: Base, root: root);
 
         Assert.True(TranslationModels.IsReady(direction, root));
@@ -160,8 +161,31 @@ public sealed class TranslationTests : IDisposable
         Assert.Empty(Directory.GetFiles(TranslationModels.FolderFor(direction, root), "*" + UpdateInstall.PartialSuffix));
         // 넘겨 준 곳으로 다시 물었다 — 파일마다 두 번(원래 주소 · 넘겨 준 곳).
         Assert.Equal(6, transport.Asked.Count);
-        Assert.NotEmpty(seen);
-        Assert.Equal(1.0, seen[^1], 3);
+        // 진행은 0에서 1까지, 뒤로 가지 않는다.
+        var reported = seen.Seen;
+        Assert.NotEmpty(reported);
+        Assert.Equal(1.0, reported[^1], 3);
+        Assert.All(reported, fraction => Assert.InRange(fraction, 0, 1));
+        Assert.Equal(reported.OrderBy(fraction => fraction), reported);
+    }
+
+    /// <summary>진행을 바로 세는 받개 — <c>Progress&lt;T&gt;</c>는 스레드 풀에서 불러 목록이 섞인다.</summary>
+    private sealed class Collect : IProgress<double>
+    {
+        private readonly List<double> seen = [];
+
+        public IReadOnlyList<double> Seen
+        {
+            get
+            {
+                lock (seen) return seen.ToList();
+            }
+        }
+
+        public void Report(double value)
+        {
+            lock (seen) seen.Add(value);
+        }
     }
 
     [Fact]
