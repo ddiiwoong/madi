@@ -13,6 +13,13 @@ on:
   pull_request:
     paths: ["windows/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
+    inputs:
+      msix_version:
+        # Store는 올릴 때마다 꾸러미 판이 높아야 한다(같은 판은 지운 뒤에도 받지 않는다). 비우면 앱의 판(csproj의 Version).
+        # 미리 보기는 세 번째 마디에 `패치 × 100 + 미리 보기 번호`를 쓴다 — 0.1.4-windows.5는 0.1.405.0, 정식 0.1.5는 0.1.500.0.
+        description: "Store용 MSIX의 판(0.1.405.0 꼴, 비우면 앱의 판)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -199,9 +206,12 @@ jobs:
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=Madi Test' }}
           MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'ddiiwoong' }}
           MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME || '마디' }}
+          MSIX_VERSION: ${{ inputs.msix_version }}
         run: |
+          $version = @{}
+          if ($env:MSIX_VERSION) { $version.Version = $env:MSIX_VERSION }
           ./windows/msix/build.ps1 -Source out/Madi -Output out/msix -IdentityName $env:MSIX_IDENTITY_NAME `
-            -Publisher $env:MSIX_PUBLISHER -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME -DisplayName $env:MSIX_DISPLAY_NAME
+            -Publisher $env:MSIX_PUBLISHER -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME -DisplayName $env:MSIX_DISPLAY_NAME @version
           Get-ChildItem out/msix/*.msix | Select-Object Name, Length | Format-Table -AutoSize
 
       # 꾸러미 안에서 정말 도는지 — 시험 인증서(이 실행에서 만들고 버린다)로 사본에 서명해 깔고, 확인 실행을 꾸러미 안에서 한 번 더
