@@ -1896,6 +1896,11 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             await File.WriteAllBytesAsync(path, Utf8(source));
             await window.LoadFileAsync(path);
             window.WindowState = WindowState.Normal;
+            // 되돌리기가 **정말** 되돌리는지 보려면 원래 크기가 절반 자리와도, 창의 가장 작은 폭과도 달라야 한다.
+            // 전에는 이 창의 폭이 마침 가장 작은 폭(520)이었다 — 되돌릴 때 그 값을 돌려받는 것만으로 '원래 크기'가 되어
+            // 검사가 우연히 초록이었다(CI 47655231990의 before · restored가 둘 다 520x720).
+            window.Width = 700;
+            window.Height = 600;
             window.Activate();
             await Task.Delay(400);
             var before = WindowFrame.Bounds(window);
@@ -1954,6 +1959,8 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 // 번역본 창이 **사람 눈에** 떴는가 — 앞에 · 화면 안에 · 원문 창에 덮이지 않고.
                 var normal = Measure(window, pane);
                 notes.Add($"나란히 보기 — 원문 보통: {normal}");
+                Check("나란히 보기 — 번역본 창이 맨 앞에 · 화면 안에 뜨고 원문 창에 덮이지 않는다",
+                    normal.Front && normal.Clear && normal.SourceInside, normal.ToString());
                 Check("나란히 보기 — 번역본은 저장하지 않은 새 파일이고 이름은 원문 이름에 대상 언어를 끼운 것이다",
                     pane.State.Name == "sidebyside.en.md" && pane.State.Path is null && pane.State.Dirty,
                     new { name = pane.State.Name, path = pane.State.Path, dirty = pane.State.Dirty });

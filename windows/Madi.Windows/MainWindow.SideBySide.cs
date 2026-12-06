@@ -59,11 +59,17 @@ public sealed partial class MainWindow
             window.Post(new { type = "sideBySideRole", role = "translation" });
             // 맨 위에서 연다 — 캐럿을 글 끝에 두면 그 굴림이 짝지은 원문 창까지 끌고 내려간다(CI 47630600585).
             window.Post(new { type = "compose", text, name, atTop = true });
+            // 글이 실린 뒤에 한 번 더 앞으로 — 편집기가 뜨는 사이에 원문 창이 앞에 올 수 있다.
+            Bring(window);
         });
         Link(translation);
         translation.Show();
         PlaceSideBySide(translation);
         Post(new { type = "sideBySideRole", role = "source" });
+        // 번역본 창을 **앞으로** — 여기서 한다. `Show()`가 앞에 띄우지만 그 바로 뒤 `PlaceSideBySide`가 원문 창의
+        // 최대화를 푸는데(`WindowState = Normal`), Windows는 최대화를 풀 때 그 창을 앞으로 올린다 — 그러면 막 띄운
+        // 번역본 창이 원문 창 뒤로 간다. 사용자가 "번역완료하면 새창에 있다고 하는데 안보이는데?"라고 한 자리다.
+        Bring(translation);
     }
 
     private void Link(MainWindow translation)
@@ -79,14 +85,21 @@ public sealed partial class MainWindow
     ///
     /// 작업 영역은 물리 화소로 오고(<see cref="WindowFrame.WorkArea"/>) WPF의 창 자리는 장치 독립 단위다 — 원문 창의
     /// 배율로 바꾼다(두 창이 같은 모니터에 가므로 배율도 같다).
+    ///
+    /// <b>못 믿을 작업 영역을 가린다</b> — 작업 영역은 Win32에게 묻는다. 그것이 답하지 못하면 0×0이 오고, 0×0을 반으로
+    /// 나누면 두 창이 **폭 0**이 된다: 창은 열렸다고 적히지만 사람 눈에는 아무것도 없다. 그때는 WPF가 아는 주 모니터의
+    /// 작업 영역으로, 그것마저 못 믿을 값이면 창을 옮기지 않는다(자리가 어설픈 것이 사라지는 것보다 낫다).
     /// </summary>
     private void PlaceSideBySide(MainWindow translation)
     {
         var dpi = VisualTreeHelper.GetDpi(this);
         var area = SideBySideLayout.ToDeviceIndependent(WindowFrame.WorkArea(this), dpi.DpiScaleX, dpi.DpiScaleY);
+        if (!SideBySideLayout.Usable(area)) area = SystemParameters.WorkArea;
+        if (!SideBySideLayout.Usable(area)) return;
         var (left, right) = SideBySideLayout.Halves(area);
-        ApplySideBySideBounds(left);
-        translation.ApplySideBySideBounds(right);
+        // 작업 영역 안으로 — 절반 둘은 셈만으로도 그 안이지만, 화면 밖 · 다른 모니터로 나간 자리를 여기서 막는다.
+        ApplySideBySideBounds(SideBySideLayout.ClampInto(left, area));
+        translation.ApplySideBySideBounds(SideBySideLayout.ClampInto(right, area));
     }
 
     /// <summary>
@@ -135,6 +148,11 @@ public sealed partial class MainWindow
     /// <summary>
     /// 원래 자리 · 크기로. <b>그 사이에 사람이 창을 옮기거나 크기를 바꿨으면 그대로 둔다</b> — 우리가 놓아 둔 자리에
     /// 그대로 있을 때만 되돌린다(macOS판과 같은 약속). 최소 폭은 언제나 돌린다(그것은 사람이 만지는 값이 아니다).
+    ///
+    /// <b>자리를 먼저 가리고 최소 폭을 나중에 돌린다</b> — 순서가 거꾸로면 되돌리기가 아예 안 된다: 좁은 화면에서는
+    /// 절반이 평소 최소 폭보다 좁아 그 값을 내려 두었으므로(1024 화면에서 512 &lt; 520), 최소 폭을 먼저 돌리면 창이 그만큼
+    /// 넓어지고(512 → 520) 그 넓어진 크기가 '사람이 크기를 바꿨다'로 읽힌다. CI 47655231990이 이것을 잡았다 —
+    /// 최대화해 두었던 원문 창이 나란히 보기를 끈 뒤 최대화로 돌아오지 않았다.
     /// </summary>
     private void RestoreAfterSideBySide()
     {
@@ -142,9 +160,11 @@ public sealed partial class MainWindow
         sideBySideBefore = null;
         var assigned = sideBySideAssigned;
         sideBySideAssigned = null;
+        var moved = assigned is not { } placed
+            || !SideBySideLayout.StillPlaced(placed, new Rect(Left, Top, Width, Height));
         MinWidth = before.MinWidth;
         MinHeight = before.MinHeight;
-        if (assigned is not { } placed || !SideBySideLayout.StillPlaced(placed, new Rect(Left, Top, Width, Height))) return;
+        if (moved) return;
         if (before.State == WindowState.Maximized)
         {
             WindowState = WindowState.Maximized;
