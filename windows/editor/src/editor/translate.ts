@@ -37,10 +37,12 @@ export class BergamotEngine {
   async translator(direction: TranslationDirection): Promise<Translate> {
     const model = modelDirection(direction);
     if (model === null) throw new Error(`${directionLabel(direction)} 모델이 마디에 없습니다`);
-    await this.start();
+    // 어느 단계에서 틀어졌는지 말한다 — 엔진 싣기(wasm)와 모델 싣기는 고치는 길이 다르다.
+    await label("번역 엔진을 싣지 못했습니다", () => this.start());
     const key = `${direction.source}-${direction.target}`;
     if (!this.loaded.has(key)) {
-      await this.call("loadFromUrls", { from: direction.source, to: direction.target }, modelUrls(model));
+      await label("번역 모델을 싣지 못했습니다", () =>
+        this.call("loadFromUrls", { from: direction.source, to: direction.target }, modelUrls(model)));
       this.loaded.add(key);
     }
     return async (text) => {
@@ -133,4 +135,13 @@ export class BergamotEngine {
 
 function asError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
+}
+
+/** 어느 단계에서 틀어졌는지를 오류 앞에 붙인다. */
+async function label<T>(what: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    throw new Error(`${what}: ${asError(error).message}`);
+  }
 }

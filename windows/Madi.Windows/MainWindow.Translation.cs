@@ -80,6 +80,13 @@ public sealed partial class MainWindow
             if (!string.Equals(uri.Host, AppHost, StringComparison.OrdinalIgnoreCase)) return;
             var relative = Uri.UnescapeDataString(uri.AbsolutePath);
             var (path, type) = Resolve(relative);
+            // 확인 실행에서는 **무엇을 주었는지** 적어 둔다 — 가로채기가 걸리지 않으면 여기에 아무것도 남지 않고, 그것이
+            // '일꾼의 fetch가 왜 막혔나'를 가르는 단 하나의 단서다(2026-12-06에 그것이 없어 두 번 헤맸다).
+            if (smoke is not null || SmokeMode)
+            {
+                SmokeNotes.Add($"번역 길 {relative} → {(path is not null ? $"200 {type}" : type is null ? "매핑에 넘김" : "404")}"
+                    + $" (출처 {e.Request.Uri})");
+            }
             if (path is null)
             {
                 if (type is null) return;        // 우리 길이 아니다 — 매핑이 주게 둔다

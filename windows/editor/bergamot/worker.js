@@ -16,6 +16,25 @@
 importScripts("translator-worker.js");
 
 /**
+ * 받기 실패에 **무엇을 받다 그랬는지**를 붙인다.
+ *
+ * 왜: 일꾼의 `fetch`가 막히면 Chromium은 `TypeError: Failed to fetch` 한 줄만 준다 — 어떤 주소였는지도, 엔진의 wasm인지
+ * 모델인지도 없다. 꾸러미의 `loadModule`도 `self.fetch`로 wasm을 받으므로 여기서 한 번 감싸면 둘 다 잡힌다.
+ */
+const plainFetch = self.fetch.bind(self);
+self.fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : (input?.url ?? String(input));
+  let response;
+  try {
+    response = await plainFetch(input, init);
+  } catch (error) {
+    throw new Error(`${url} — ${error?.name ?? "Error"}: ${error?.message ?? error}`);
+  }
+  if (!response.ok) throw new Error(`${url} — HTTP ${response.status}`);
+  return response;
+};
+
+/**
  * 모델 세 파일을 받아 엔진에 싣는다. 이미 실려 있으면 다시 받지 않는다.
  *
  * @param {{from: string, to: string}} pair
@@ -23,11 +42,7 @@ importScripts("translator-worker.js");
  */
 BergamotTranslatorWorker.prototype.loadFromUrls = async function ({ from, to }, files) {
   if (this.hasTranslationModel({ from, to })) return { cached: true, fetchMs: 0, loadMs: 0, bytes: 0 };
-  const get = async (url) => {
-    const response = await fetch(new URL(url, self.location));
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-    return response.arrayBuffer();
-  };
+  const get = async (url) => (await self.fetch(new URL(url, self.location))).arrayBuffer();
   const fetchStart = performance.now();
   const [model, lex, vocab] = await Promise.all([get(files.model), get(files.lex), get(files.vocab)]);
   const loadStart = performance.now();
