@@ -227,10 +227,15 @@ internal sealed class SmokeRun(MainWindow window, string directory)
 
     public void Note(string message) => notes.Add(message);
 
-    /// <summary>편집기가 3분 안에 끝내지 못하면(뜨지 않음, 답이 없음) 실패로 적고 닫는다.</summary>
+    /// <summary>
+    /// 편집기가 이 시간 안에 끝내지 못하면(뜨지 않음, 답이 없음) 실패로 적고 닫는다.
+    ///
+    /// 전에는 3분이었다. 번역 장면이 진짜 릴리스에서 모델 두 벌(약 130MB)을 받아 wasm으로 두 번 옮기므로 그 안에 끝나지
+    /// 않는다 — 이 문지기는 '멈췄다'를 잡는 **뒷문**이고, 기다리는 시간은 CI의 단계가 따로 잰다(`windows.yml`).
+    /// </summary>
     public void StartWatchdog()
     {
-        watchdog = new DispatcherTimer { Interval = TimeSpan.FromMinutes(3) };
+        watchdog = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
         watchdog.Tick += (_, _) =>
         {
             watchdog.Stop();
@@ -1683,11 +1688,20 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             };
             MainWindow? translated = null;
             JsonElement result = default;
+            var notesBefore = MainWindow.SmokeNotes.Count;
             try
             {
                 DrainOthers();
                 window.Run("translate");
-                translated = await Until(() => MainWindow.OpenWindows.Except(windowsBefore).FirstOrDefault(), 600);
+                // 새 창을 기다리되, **알림이 뜨면 바로 멈춘다** — 번역이 실패했으면 그 까닭이 알림에 있고, 그것 없이
+                // 10분을 기다리면 무엇이 잘못됐는지 어디에도 남지 않는다.
+                var deadline = DateTime.UtcNow.AddMinutes(10);
+                while (DateTime.UtcNow < deadline)
+                {
+                    translated = MainWindow.OpenWindows.Except(windowsBefore).FirstOrDefault();
+                    if (translated is not null || MainWindow.SmokeNotes.Count > notesBefore) break;
+                    await Task.Delay(300);
+                }
                 if (translated is not null)
                 {
                     await WaitForOther(translated, "state", message => Flag(message, "dirty"), seconds: 120);
@@ -1700,6 +1714,12 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 MainWindow.Observer = null;
             }
             var elapsed = started.Elapsed;
+            if (translated is null)
+            {
+                Check("번역 — 문서 전체를 옮겨 새 창으로", false,
+                    new { seconds = Math.Round(elapsed.TotalSeconds, 1), notes = MainWindow.SmokeNotes.Skip(notesBefore).ToList() });
+                return;
+            }
             var text = translated is null ? "" : Field(result, "text") ?? "";
             notes.Add($"번역 ko→en: 받기+싣기+번역 {elapsed.TotalSeconds:F1}초, 원문 {source.Length}자 → {text.Length}자");
 
@@ -1745,11 +1765,25 @@ internal sealed class SmokeRun(MainWindow window, string directory)
             Drain();
             window.Post(new { type = "smoke", action = "select", from = 0, to = english.TrimEnd('\n').Length });
             var selected = Stopwatch.StartNew();
+            var notesBeforeInPlace = MainWindow.SmokeNotes.Count;
             window.Run("translate");
-            var inPlace = await DigestUntil(message => Field(message, "text") != english.TrimEnd('\n')
-                && Field(message, "text") != english, seconds: 600);
+            var untilInPlace = DateTime.UtcNow.AddMinutes(10);
+            JsonElement inPlace = default;
+            while (DateTime.UtcNow < untilInPlace)
+            {
+                inPlace = await Digest();
+                if (Field(inPlace, "text") != english.TrimEnd('\n')) break;
+                if (MainWindow.SmokeNotes.Count > notesBeforeInPlace) break;
+                await Task.Delay(500);
+            }
             notes.Add($"번역 en→ko: 받기+싣기+번역 {selected.Elapsed.TotalSeconds:F1}초");
             var replaced = Field(inPlace, "text") ?? "";
+            if (MainWindow.SmokeNotes.Count > notesBeforeInPlace)
+            {
+                Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다", false,
+                    MainWindow.SmokeNotes.Skip(notesBeforeInPlace).ToList());
+                return;
+            }
             var hangul = replaced.Count(ch => ch >= '\uac00' && ch <= '\ud7a3');
             Check("번역 — 고른 글은 그 자리가 한국어로 바뀐다", hangul > 10, new { hangul, replaced });
 
@@ -1840,7 +1874,8 @@ internal sealed class SmokeRun(MainWindow window, string directory)
     public void WriteFailure(string message)
     {
         watchdog?.Stop();
-        Write(new { ok = false, error = message, notes });
+        // 껍데기가 적어 둔 것도 함께 — 그것이 없으면 '왜 멈췄는지'가 어디에도 남지 않는다(번역이 실패했을 때 그랬다).
+        Write(new { ok = false, error = message, notes, smokeNotes = MainWindow.SmokeNotes });
     }
 
     private void Write(object result)

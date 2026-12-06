@@ -1190,8 +1190,10 @@ public sealed partial class MainWindow : Window
         if (message.Length == 0) return;
         if (smoke is not null || SmokeMode)
         {
-            SmokeNotes.Add(recovery is { Length: > 0 } ? $"{message} {recovery}" : message);
-            smoke?.Note(message);
+            // 까닭(recovery)까지 적는다 — 번역이 실패하면 무엇이 잘못됐는지가 그쪽에 있다.
+            var full = recovery is { Length: > 0 } ? $"{message} {recovery}" : message;
+            SmokeNotes.Add(full);
+            smoke?.Note(full);
             return;
         }
         var body = recovery is { Length: > 0 } ? $"{message}\n\n{recovery}" : message;
