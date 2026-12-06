@@ -120,7 +120,11 @@ public sealed class ChromeButton : Button
         ToolTipService.SetInitialShowDelay(this, 500);
         AutomationProperties.SetName(this, tip);
         WindowChrome.SetIsHitTestVisibleInChrome(this, true);
+        IsEnabledChanged += (_, _) => Refresh();
     }
+
+    /// <summary>꺼진 단추의 글자색 — 글자색을 바탕에 이만큼 섞는다(켜진 단추는 0.82).</summary>
+    public const double DisabledAmount = 0.38;
 
     public string Icon
     {
@@ -168,6 +172,14 @@ public sealed class ChromeButton : Button
 
     private void Refresh()
     {
+        if (!IsEnabled)
+        {
+            // 꺼진 단추 — 바탕 없이 옅은 글자색(밝은 · 어두운 테마 둘 다 바탕과 글자의 사이 색이라 읽힌다).
+            Background = Brushes.Transparent;
+            Foreground = new SolidColorBrush(ChromeColors.Blend(colors.Text, colors.Background, DisabledAmount));
+            IconView.PaintAll(Content, Foreground);
+            return;
+        }
         var hover = IsMouseOver;
         if (kind == Kinds.Close && hover)
         {
@@ -295,10 +307,34 @@ public sealed class TitleBar : Grid
         RenderNotes();
     }
 
-    public void SetMaximized(bool maximized)
+    /// <summary>나란히 보는 동안 꺼 둔 최대화 단추의 툴팁.</summary>
+    public const string MaximizeLockedTip = "나란히 보기 중에는 최대화하지 않습니다";
+
+    private bool maximized;
+    private bool maximizeLocked;
+
+    public void SetMaximized(bool value)
+    {
+        maximized = value;
+        UpdateMaximize();
+    }
+
+    /// <summary>
+    /// 최대화 단추를 끈다 · 켠다 — 나란히 보는 동안 꺼 둔다(흐리게, Windows의 창이 최대화를 못 할 때와 같은 모양). 꺼진 단추에도
+    /// 툴팁이 보인다 — 왜 꺼졌는지를 거기서 읽는다.
+    /// </summary>
+    public void SetMaximizeLocked(bool locked)
+    {
+        maximizeLocked = locked;
+        UpdateMaximize();
+    }
+
+    private void UpdateMaximize()
     {
         Maximize.Icon = maximized ? RestoreIcon : MaximizeIcon;
-        Maximize.ToolTip = maximized ? "이전 크기로" : "최대화";
+        Maximize.IsEnabled = !maximizeLocked;
+        ToolTipService.SetShowOnDisabled(Maximize, true);
+        Maximize.ToolTip = maximizeLocked ? MaximizeLockedTip : maximized ? "이전 크기로" : "최대화";
     }
 
     private void RenderNotes()

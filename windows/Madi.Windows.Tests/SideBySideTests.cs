@@ -188,4 +188,73 @@ public sealed class SideBySideTests
         Assert.Equal(Box(left), Box(SideBySideLayout.ClampInto(left, area)));
         Assert.Equal(Box(right), Box(SideBySideLayout.ClampInto(right, area)));
     }
+
+    // MARK: 나란히 보는 동안 최대화하지 않기
+
+    // 마디 창의 흔한 스타일 — WS_OVERLAPPEDWINDOW(캡션 · 시스템 메뉴 · 크기 바꾸기 테두리 · 최소화 · 최대화) + WS_VISIBLE + WS_CLIPCHILDREN.
+    private const long Overlapped = 0x00CF0000 | 0x10000000 | 0x02000000;
+    private const long MinimizeBox = 0x00020000;
+    private const long ThickFrame = 0x00040000;
+
+    [Fact]
+    public void 짝지은_동안은_최대화_단추_비트만_뺀다()
+    {
+        var locked = SideBySideLayout.WithoutMaximizeBox(Overlapped);
+        Assert.Equal(0, locked & SideBySideLayout.MaximizeBox);
+        // 최소화 · 크기 바꾸기 테두리 · 나머지는 그대로 — 최소화 · 크기 바꾸기 · Win+←/→는 그대로 된다.
+        Assert.Equal(Overlapped & ~SideBySideLayout.MaximizeBox, locked);
+        Assert.NotEqual(0, locked & MinimizeBox);
+        Assert.NotEqual(0, locked & ThickFrame);
+    }
+
+    [Fact]
+    public void 끝내면_켜기_전의_최대화_단추_비트를_되돌린다()
+    {
+        var locked = SideBySideLayout.WithoutMaximizeBox(Overlapped);
+        Assert.Equal(Overlapped, SideBySideLayout.RestoreMaximizeBox(locked, Overlapped));
+        // 켜기 전에 없었으면 되살리지 않는다.
+        var without = Overlapped & ~SideBySideLayout.MaximizeBox;
+        Assert.Equal(without, SideBySideLayout.RestoreMaximizeBox(without, without));
+    }
+
+    /// <summary>그 사이 다른 비트가 바뀌었으면 지금 값을 따른다 — 켜기 전 스타일 전체로 덮어쓰지 않는다.</summary>
+    [Fact]
+    public void 되돌릴_때_다른_비트는_지금_값을_따른다()
+    {
+        var locked = SideBySideLayout.WithoutMaximizeBox(Overlapped);
+        const long Disabled = 0x08000000; // WS_DISABLED — 모달 대화 상자가 떠 있는 동안
+        var restored = SideBySideLayout.RestoreMaximizeBox(locked | Disabled, Overlapped);
+        Assert.Equal(Overlapped | Disabled, restored);
+        var noVisible = SideBySideLayout.RestoreMaximizeBox(locked & ~0x10000000L, Overlapped);
+        Assert.Equal(0, noVisible & 0x10000000L);
+        Assert.NotEqual(0, noVisible & SideBySideLayout.MaximizeBox);
+    }
+
+    [Theory]
+    [InlineData(0xF030L)] // SystemCommands.MaximizeWindow · 시스템 메뉴
+    [InlineData(0xF032L)] // 제목 막대 두 번 누르기(SC_MAXIMIZE | HTCAPTION)
+    public void 짝지은_동안의_SC_MAXIMIZE는_삼킨다(long wParam)
+    {
+        Assert.True(SideBySideLayout.SwallowsMaximize(true, SideBySideLayout.SysCommand, wParam));
+        Assert.False(SideBySideLayout.SwallowsMaximize(false, SideBySideLayout.SysCommand, wParam));
+    }
+
+    [Theory]
+    [InlineData(0xF020L)] // SC_MINIMIZE
+    [InlineData(0xF120L)] // SC_RESTORE
+    [InlineData(0xF010L)] // SC_MOVE
+    [InlineData(0xF012L)] // 제목 막대 끌기(SC_MOVE | HTCAPTION)
+    [InlineData(0xF000L)] // SC_SIZE
+    [InlineData(0xF060L)] // SC_CLOSE
+    public void 다른_시스템_명령은_그대로_둔다(long wParam)
+    {
+        Assert.False(SideBySideLayout.SwallowsMaximize(true, SideBySideLayout.SysCommand, wParam));
+    }
+
+    [Fact]
+    public void WM_SYSCOMMAND가_아닌_메시지는_보지_않는다()
+    {
+        Assert.False(SideBySideLayout.SwallowsMaximize(true, 0x0111 /* WM_COMMAND */, 0xF030));
+        Assert.False(SideBySideLayout.SwallowsMaximize(true, 0x0005 /* WM_SIZE */, 0xF030));
+    }
 }

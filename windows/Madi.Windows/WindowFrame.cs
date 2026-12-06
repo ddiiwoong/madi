@@ -95,6 +95,53 @@ internal static class WindowFrame
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
 
+    private const int GwlStyle = -16;
+    private const uint SwpNoSize = 0x0001, SwpNoMove = 0x0002, SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010, SwpFrameChanged = 0x0020;
+    private const byte VkLeftWindows = 0x5B, VkUp = 0x26;
+    private const uint KeyExtended = 0x0001, KeyUp = 0x0002;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+
+    /// <summary>창 스타일(<c>GWL_STYLE</c>). 창이 아직 없으면 null.</summary>
+    public static long? Style(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        return hwnd == IntPtr.Zero ? null : GetWindowLongPtr(hwnd, GwlStyle).ToInt64();
+    }
+
+    /// <summary>창 스타일을 바꾸고 Windows에 알린다(<c>SWP_FRAMECHANGED</c> — 자리 · 크기 · z-순서는 그대로). 창이 없으면 아무것도 않는다.</summary>
+    public static void SetStyle(Window window, long style)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        SetWindowLongPtr(hwnd, GwlStyle, new IntPtr(style));
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+    }
+
+    /// <summary>창에 <c>WM_SYSCOMMAND</c>를 바로 보낸다(확인 실행 — 제목 막대 두 번 누르기 · 시스템 메뉴가 보내는 것과 같다).</summary>
+    public static void SendSysCommand(Window window, int command) =>
+        SendMessage(new WindowInteropHelper(window).Handle, SideBySideLayout.SysCommand, new IntPtr(command), IntPtr.Zero);
+
+    /// <summary>진짜 키보드로 Win+↑(확인 실행). 맨 앞 창이 받는다.</summary>
+    public static void PressWindowsUp()
+    {
+        keybd_event(VkLeftWindows, 0, KeyExtended, UIntPtr.Zero);
+        keybd_event(VkUp, 0, KeyExtended, UIntPtr.Zero);
+        Thread.Sleep(50);
+        keybd_event(VkUp, 0, KeyExtended | KeyUp, UIntPtr.Zero);
+        keybd_event(VkLeftWindows, 0, KeyExtended | KeyUp, UIntPtr.Zero);
+    }
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hwnd);
 
