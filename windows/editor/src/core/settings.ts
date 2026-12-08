@@ -102,18 +102,33 @@ export function normalizeSettings(raw: unknown): Settings {
 const quote = (family: string) => `"${family.replace(/["\\]/g, "")}"`;
 
 /**
+ * 영어 번역본 창의 본문 글꼴(2026-12-09 사용자 — "영어 번역본 창만 Segoe UI 쓰게 해줘"). 앱에 든 Pretendard의 영문은 한글과 함께
+ * 쓰도록 다듬은 것이라 영어만 있는 글에서는 빡빡해 보이고, 앱에는 보통 · 굵게만 있어 영문 기울임이 억지로 비스듬해진다. Segoe UI는
+ * Windows 10 · 11에 늘 있고 기울임꼴도 있다. 한글이 없으므로 한글은 그다음 글꼴(Pretendard)로 그려진다.
+ */
+export const englishBodyFont = "Segoe UI";
+
+/**
+ * 본문 글꼴 목록(CSS `font-family`). **사람이 고른 글꼴이 늘 먼저다** — 고르지 않았을 때(기본 Pretendard)만 문서의 언어를 본다.
+ * 문서의 언어는 번역본 창의 대상 언어다(`sideBySideRole`의 `language` — 껍데기가 안다). 다른 창은 `null`.
+ */
+export function bodyFontStack(bodyFont: string | null, documentLanguage: string | null = null): string {
+  const first = bodyFont ?? (documentLanguage === "en" ? englishBodyFont : null);
+  return `${first ? `${quote(first)}, ` : ""}"Pretendard", "Malgun Gothic", sans-serif`;
+}
+
+/**
  * 문서 뿌리(`:root`)에 줄 CSS 변수 — 테마의 색(라이트 · 다크 중 하나), 글꼴, 크기, 줄 높이, 글 폭. 편집기의 테마가 이것을 읽는다.
  * 줄 높이는 macOS판의 줄 사이(본문 크기 × 배율)를 CSS의 줄 높이로 옮긴 것이다(글자 높이 1.2em + 줄 사이).
  */
-export function cssVariables(settings: Settings, dark: boolean): Record<string, string> {
+export function cssVariables(settings: Settings, dark: boolean, documentLanguage: string | null = null): Record<string, string> {
   const palette = palettes[settings.theme];
   const variables: Record<string, string> = {};
   for (const field of paletteFields) {
     variables[`--md-${field.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}`] = palette[field][dark ? 1 : 0];
   }
-  const body = settings.bodyFont ? `${quote(settings.bodyFont)}, ` : "";
   const code = settings.codeFont ? `${quote(settings.codeFont)}, ` : "";
-  variables["--md-font-body"] = `${body}"Pretendard", "Malgun Gothic", sans-serif`;
+  variables["--md-font-body"] = bodyFontStack(settings.bodyFont, documentLanguage);
   // 고정폭 글꼴들에는 한글이 없다 — 코드 안의 한글(주석 · 글)은 Windows가 고른 다른 글꼴이 아니라 본문의 Pretendard로.
   variables["--md-font-code"] = `${code}"IBM Plex Mono", Consolas, "Pretendard", "Malgun Gothic", monospace`;
   variables["--md-size"] = `${settings.bodySize}px`;

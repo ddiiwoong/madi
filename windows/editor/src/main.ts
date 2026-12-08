@@ -35,7 +35,7 @@ import { adoptStagedImages, dropFiles, insertImageLines, pasteClipboardImage } f
 import { listIndentation } from "./editor/indent.ts";
 import { holdRevealWhilePressing, isHeld } from "./editor/press.ts";
 import { richCopy } from "./editor/copy.ts";
-import { cssVariables } from "./core/settings.ts";
+import { cssVariables, englishBodyFont } from "./core/settings.ts";
 import { TranslationFlow } from "./editor/translating.ts";
 import type { TranslationDirection } from "./core/translation/direction.ts";
 import { SideBySideLink, SourceChangedBand } from "./editor/sidebyside.ts";
@@ -75,7 +75,12 @@ let conflict = false;
 let autosaveTimer: number | undefined;
 let lastAtEnd = true;
 let settings: Settings = normalizeSettings(window.madiSettings ?? null);
-let dark = applyTheme(settings);
+/**
+ * 이 창 문서의 언어 — 번역본 창만 안다(껍데기가 `sideBySideRole`로 대상 언어를 준다). 영어면 본문 글꼴이 Segoe UI다
+ * (`core/settings.ts`의 `bodyFontStack`). 나란히 보기가 끝나도 남는다 — 창의 글은 여전히 그 언어다.
+ */
+let documentLanguage: string | null = null;
+let dark = applyTheme(settings, documentLanguage);
 /** 제목 막대(껍데기가 그린다)의 색 — 편집기와 한 판이게. 테마가 바뀔 때마다 보낸다. */
 function postChrome(): void {
   const colors = cssVariables(settings, dark);
@@ -537,7 +542,7 @@ function applySettings(next: Settings): void {
   // 내보내는 동안은 흰 종이 그대로 — 끝나면(`exitOutput`) 바뀐 설정으로 돌아간다.
   if (outputting) return;
   const wasDark = dark;
-  dark = applyTheme(settings);
+  dark = applyTheme(settings, documentLanguage);
   postChrome();
   if (!changed && wasDark === dark) return;
   view.dispatch({ effects: reconfigureEnvironment(environment()) });
@@ -563,6 +568,15 @@ function describeSettings(): string {
 }
 
 onSystemAppearanceChange(() => applySettings(settings));
+
+/** 이 창 문서의 언어가 정해졌다(번역본 창) — 본문 글꼴을 다시 단다. 글이 실리기 전(`compose`보다 먼저)에 온다. */
+function setDocumentLanguage(language: string): void {
+  if (language === documentLanguage) return;
+  documentLanguage = language;
+  if (outputting) return;
+  dark = applyTheme(settings, documentLanguage);
+  view.requestMeasure();
+}
 
 // MARK: 내보내기 — PDF(껍데기가 `output` begin → PrintToPdf → end) · 프린트(편집기가 `window.print()`)
 
@@ -605,7 +619,8 @@ async function enterOutput(): Promise<void> {
   codeCopy.hidden = true;
   picker.close();
   // macOS판처럼 고른 테마와 상관없이 흰 종이에 기본 색 — 다이어그램도 라이트로 다시 그린다.
-  dark = applyTheme({ ...settings, theme: "standard", appearance: "light" });
+  // 글꼴은 화면 그대로 — 영어 번역본은 PDF에서도 Segoe UI다.
+  dark = applyTheme({ ...settings, theme: "standard", appearance: "light" }, documentLanguage);
   document.documentElement.classList.add("md-output");
   view.dispatch({ effects: reconfigureEnvironment(environment()) });
   setPrinting(true);
@@ -620,7 +635,7 @@ function exitOutput(): void {
   formatBar.hidden = false;
   codeCopy.hidden = false;
   document.documentElement.classList.remove("md-output");
-  dark = applyTheme(settings);
+  dark = applyTheme(settings, documentLanguage);
   view.dispatch({ effects: reconfigureEnvironment(environment()) });
   setPrinting(false);
   view.focus();
@@ -1011,6 +1026,7 @@ onHostMessage((message) => {
       break;
     case "sideBySideRole":
       sideBySide.setRole(message.role);
+      if (message.role === "translation" && typeof message.language === "string") setDocumentLanguage(message.language);
       if (message.role === "none") {
         translation.sideBySideEnded();
         sourceChangedBand.shown = false;
@@ -1221,6 +1237,19 @@ async function runSmoke(message: Extract<HostMessage, { type: "smoke" }>): Promi
         firstLineStyle: (() => {
           const line = view.contentDOM.querySelector<HTMLElement>(".cm-line");
           return line ? { font: getComputedStyle(line).fontFamily, height: line.getBoundingClientRect().height } : null;
+        })(),
+        documentLanguage,
+        // 영어 번역본의 글꼴(Segoe UI)이 이 PC에 정말 있는가 — 계산된 `font-family`는 적은 목록일 뿐이라, 그 글꼴로 잰 폭이
+        // 고정폭 기본 글꼴의 폭과 다른지로 가린다(없으면 고정폭으로 떨어져 폭이 같다).
+        englishFontPresent: (() => {
+          const context = document.createElement("canvas").getContext("2d");
+          if (!context) return null;
+          const sample = "The quick brown fox jumps over the lazy dog 0123456789";
+          const width = (family: string) => {
+            context.font = `16px ${family}`;
+            return context.measureText(sample).width;
+          };
+          return width(`"${englishBodyFont}", monospace`) !== width("monospace");
         })(),
         output: outputting,
         renderedLines: view.contentDOM.querySelectorAll(".cm-line").length,

@@ -7,7 +7,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { columnFloors, longestWordCap, parseAlign, parseTable, readableCharacters, splitRow } from "../src/core/table.ts";
 import { parseFrontMatter } from "../src/core/frontmatter.ts";
 import { fuzzyRank, fuzzyScore } from "../src/core/fuzzy.ts";
-import { clampSize, cssVariables, defaultSettings, normalizeSettings } from "../src/core/settings.ts";
+import { bodyFontStack, clampSize, cssVariables, defaultSettings, englishBodyFont, normalizeSettings } from "../src/core/settings.ts";
 import { escapeHtml, inlineHtml } from "../src/core/inline.ts";
 import { renderedBlocks } from "../src/core/blocks.ts";
 import { alertKind, caretLines, previewMarks, taskToggle } from "../src/core/marks.ts";
@@ -126,6 +126,25 @@ test("CSS 변수 — 테마의 라이트 · 다크 색, 글꼴, 글 폭(본문 �
   assert.equal(light["--md-line-height"], "1.62");
   assert.equal(themeIds.length, 8);
   for (const id of themeIds) assert.equal(Object.keys(palettes[id]).length, 22, id);
+});
+
+test("본문 글꼴 — 영어 번역본 창만 Segoe UI가 먼저, 한글은 그다음 Pretendard. 사람이 고른 글꼴이 늘 이긴다", () => {
+  const pretendard = '"Pretendard", "Malgun Gothic", sans-serif';
+  assert.equal(englishBodyFont, "Segoe UI");
+  // 기본(글꼴을 고르지 않음) — 원문 창 · 보통 창은 그대로, 영어 번역본만 Segoe UI.
+  assert.equal(bodyFontStack(null), pretendard);
+  assert.equal(bodyFontStack(null, null), pretendard);
+  assert.equal(bodyFontStack(null, "en"), `"Segoe UI", ${pretendard}`);
+  assert.equal(bodyFontStack(null, "ko"), pretendard, "영어 → 한국어 번역본은 Pretendard");
+  // 사람이 본문 글꼴을 골랐으면 그 글꼴 — 번역본 창이어도.
+  assert.equal(bodyFontStack("Georgia", "en"), `"Georgia", ${pretendard}`);
+  assert.equal(bodyFontStack("Georgia", null), `"Georgia", ${pretendard}`);
+  // CSS 변수도 같은 규칙 — 코드 글꼴은 언어와 상관없다.
+  const english = cssVariables(defaultSettings, false, "en");
+  const plain = cssVariables(defaultSettings, false);
+  assert.equal(english["--md-font-body"], `"Segoe UI", ${pretendard}`);
+  assert.equal(plain["--md-font-body"], pretendard);
+  assert.equal(english["--md-font-code"], plain["--md-font-code"]);
 });
 
 test("짧은 마크다운 → HTML — 문서의 HTML은 글로, 코드 안의 * 는 꾸밈이 아니다", () => {
