@@ -34,7 +34,8 @@ export type HostMessage =
    * 나란히 보기 — 이 창이 맡은 자리. 껍데기가 짝을 맺을 때 · 끊을 때 두 창에 모두 보낸다(`none`이면 끊겼다). 원문 창을
    * 먼저 닫으면 번역본 창은 `none`을 받고 자기 문서로 남는다.
    */
-  | { type: "sideBySideRole"; role: "none" | "source" | "translation" }
+  /** `language`는 번역본 창에만 — 대상 언어(`en` · `ko`). 영어 번역본은 본문 글꼴이 Segoe UI다(`core/settings.ts`). */
+  | { type: "sideBySideRole"; role: "none" | "source" | "translation"; language?: string }
   /** 짝지은 창이 굴렸다 — 그 창의 블록 자리와 블록 종류 배열(`core/blockalign.ts`). 받은 창이 자기 문서로 옮긴다. */
   | { type: "sideBySideScroll"; position: number; keys: string[] }
   /**
@@ -241,6 +242,10 @@ export type EditorMessage =
       firstLine: string;
       /** 그 줄의 계산된 글꼴 · 높이(CSS px) — 원본 보기와 라이브 프리뷰가 같은가. */
       firstLineStyle: { font: string; height: number } | null;
+      /** 번역본 창의 대상 언어(다른 창은 null) — 영어면 본문 글꼴이 Segoe UI다. */
+      documentLanguage: string | null;
+      /** Segoe UI가 이 PC에 정말 있는가(그 글꼴로 잰 폭이 고정폭과 다른가). canvas가 없으면 null. */
+      englishFontPresent: boolean | null;
       output: boolean;
       /** 지금 DOM에 그려진 줄 — 내보내는 동안은 문서 전체여야 한다. */
       renderedLines: number;

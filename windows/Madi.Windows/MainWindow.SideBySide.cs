@@ -56,7 +56,9 @@ public sealed partial class MainWindow
         translation.WhenLoaded(window =>
         {
             // 자리를 먼저 알린다 — 편집기가 `compose`로 받은 글을 '번역본'으로 기억해야 다시 번역 전에 고쳤는지 가릴 수 있다.
-            window.Post(new { type = "sideBySideRole", role = "translation" });
+            // 대상 언어도 함께 — 영어 번역본은 본문 글꼴이 Segoe UI다(편집기 `core/settings.ts`의 `bodyFontStack`). 글보다 먼저 보내야
+            // 첫 그림부터 그 글꼴이다.
+            window.Post(new { type = "sideBySideRole", role = "translation", language = targetLanguage });
             // 맨 위에서 연다 — 캐럿을 글 끝에 두면 그 굴림이 짝지은 원문 창까지 끌고 내려간다(CI 47630600585).
             window.Post(new { type = "compose", text, name, atTop = true });
             // 글이 실린 뒤에 한 번 더 앞으로 — 편집기가 뜨는 사이에 원문 창이 앞에 올 수 있다.

@@ -10,10 +10,11 @@ export function isDark(settings: Settings): boolean {
   return settings.appearance === "dark" || (settings.appearance === "system" && systemDark.matches);
 }
 
-export function applyTheme(settings: Settings): boolean {
+/** `documentLanguage`는 번역본 창의 대상 언어(`settings.ts`의 `bodyFontStack`) — 다른 창은 `null`. */
+export function applyTheme(settings: Settings, documentLanguage: string | null = null): boolean {
   const dark = isDark(settings);
   const root = document.documentElement;
-  for (const [name, value] of Object.entries(cssVariables(settings, dark))) root.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(cssVariables(settings, dark, documentLanguage))) root.style.setProperty(name, value);
   // 입력 칸 · 스크롤 막대 · 찾기 칸의 기본 색이 따라온다.
   root.style.colorScheme = dark ? "dark" : "light";
   root.classList.toggle("md-dark", dark);

@@ -1974,6 +1974,19 @@ internal sealed class SmokeRun(MainWindow window, string directory)
                 }
                 var mineBefore = await Digest();
                 var theirsBefore = await Other(pane);
+                // 영어 번역본 창만 본문 글꼴이 Segoe UI다(사용자 — "영어 번역본 창만 Segoe UI 쓰게 해줘"). 원문 창은 그대로 Pretendard.
+                // 계산된 font-family는 적은 목록일 뿐이라, 그 글꼴이 이 PC에 정말 있는지(폭이 고정폭과 다른지)도 함께 본다.
+                static string FirstFont(JsonElement digest) =>
+                    (Field(Child(digest, "firstLineStyle"), "font") ?? "").TrimStart().TrimStart('"');
+                var fonts = new
+                {
+                    source = FirstFont(mineBefore), translation = FirstFont(theirsBefore),
+                    language = Field(theirsBefore, "documentLanguage"), present = Flag(theirsBefore, "englishFontPresent"),
+                };
+                Check("나란히 보기 — 영어 번역본 창의 본문 글꼴은 Segoe UI(이 PC에 있다), 원문 창은 그대로 Pretendard",
+                    fonts.translation.StartsWith("Segoe UI", StringComparison.Ordinal) && fonts.present && fonts.language == "en"
+                    && fonts.source.StartsWith("Pretendard", StringComparison.Ordinal),
+                    fonts);
                 window.Post(new { type = "smoke", action = "scrollEnd" });
                 await Task.Delay(1200);
                 var mineEnd = await Digest();
