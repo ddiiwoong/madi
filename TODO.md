@@ -24,6 +24,18 @@
 
 ## 끝난 것
 
+- **0.1.13 — macOS 영어 번역본 시스템 글꼴 · 테마 색과 소개 페이지 그림**(2026-12-14, PR #50 `themes/match-apps`,
+  PR #51 `font/macos-english-system`).
+  - 영어 번역본 칸은 기본 Pretendard일 때만 macOS 시스템 글꼴로 그린다(`EditorPreferences.forTranslationTarget`,
+    `TranslationPaneView.apply`). 다른 글꼴을 고른 사용자와 한국어 번역본은 그대로고, 방향이 바뀌면 글꼴도 따라 바뀐다.
+    전체 macOS 시험 1172개.
+  - 테마 색은 Notion(공개 페이지 CSS 변수) · Confluence(`@atlaskit/tokens`) · GitHub(`@primer/primitives`) ·
+    Obsidian(데스크톱 `app.css`) · Solarized(원래 색표)의 라이트 · 다크를 따랐다. 대비 기준에 못 미치는 색만 밝기를 옮겼고
+    macOS · Windows 색표가 같다. `make screenshots`가 테마 여덟을 라이트 | 다크 한 장씩 그려 소개 페이지의 테마 절이 쓴다.
+    macOS 테마 시험 19개 · 편집기 297개.
+  - 남은 것:
+    - [ ] 실제 사용에서 영어 번역본의 시스템 글꼴과 테마별 라이트 · 다크 색을 눈으로 확인.
+
 - **0.1.12 — Windows 영어 번역본 창의 글꼴**(2026-12-09, 사용자 — "마디 윈도우 버전에서 영문으로 번역하면 글꼴이 이상한게 나와",
   이어서 "영어 번역본 창만 Segoe UI 쓰게 해줘", "PR 머지하고 0.1.12로 릴리스해줘").
   - **바꿨다**(PR #47, `windows/translation-english-font`). 앱에 든 Pretendard의 영문은 한글과 함께 쓰도록 다듬은 것이라 영어만 있는 글에서
