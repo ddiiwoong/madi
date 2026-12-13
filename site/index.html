@@ -156,6 +156,65 @@
   </div>
 </section>
 
+<section id="themes">
+  <div class="wrap">
+    <h2><span class="mark" aria-hidden="true">#</span>테마</h2>
+    <p class="lead">테마 여덟 가지에 모두 라이트와 다크가 있습니다. 시스템 화면 모양을 따라 바뀌고, 설정에서 라이트나 다크로 고정할 수도 있습니다. Notion · Confluence · GitHub · Obsidian · Solarized는 그 앱이 실제로 쓰는 색을 따랐고, 글자가 잘 읽히지 않는 색만 밝기를 조금 옮겼습니다. Windows판도 같은 색입니다.</p>
+    <div class="themes">
+      <div class="theme-tabs" role="radiogroup" aria-label="테마 고르기">
+        <input type="radio" name="theme" id="theme-standard" checked><label for="theme-standard">기본</label>
+        <input type="radio" name="theme" id="theme-notion"><label for="theme-notion">Notion</label>
+        <input type="radio" name="theme" id="theme-confluence"><label for="theme-confluence">Confluence</label>
+        <input type="radio" name="theme" id="theme-github"><label for="theme-github">GitHub</label>
+        <input type="radio" name="theme" id="theme-obsidian"><label for="theme-obsidian">Obsidian</label>
+        <input type="radio" name="theme" id="theme-paper"><label for="theme-paper">종이</label>
+        <input type="radio" name="theme" id="theme-solarized"><label for="theme-solarized">Solarized</label>
+        <input type="radio" name="theme" id="theme-highContrast"><label for="theme-highContrast">고대비</label>
+      </div>
+      <figure class="theme-shot" data-theme="standard">
+        <img class="shot" src="images/themes/theme-standard.png" width="1600" height="1192" loading="lazy"
+             alt="기본 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>기본 — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+      <figure class="theme-shot" data-theme="notion">
+        <img class="shot" src="images/themes/theme-notion.png" width="1600" height="1192" loading="lazy"
+             alt="Notion 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>Notion — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+      <figure class="theme-shot" data-theme="confluence">
+        <img class="shot" src="images/themes/theme-confluence.png" width="1600" height="1192" loading="lazy"
+             alt="Confluence 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>Confluence — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+      <figure class="theme-shot" data-theme="github">
+        <img class="shot" src="images/themes/theme-github.png" width="1600" height="1192" loading="lazy"
+             alt="GitHub 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>GitHub — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+      <figure class="theme-shot" data-theme="obsidian">
+        <img class="shot" src="images/themes/theme-obsidian.png" width="1600" height="1192" loading="lazy"
+             alt="Obsidian 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>Obsidian — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+      <figure class="theme-shot" data-theme="paper">
+        <img class="shot" src="images/themes/theme-paper.png" width="1600" height="1192" loading="lazy"
+             alt="종이 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>종이 — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+      <figure class="theme-shot" data-theme="solarized">
+        <img class="shot" src="images/themes/theme-solarized.png" width="1600" height="1192" loading="lazy"
+             alt="Solarized 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>Solarized — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+      <figure class="theme-shot" data-theme="highContrast">
+        <img class="shot" src="images/themes/theme-highContrast.png" width="1600" height="1192" loading="lazy"
+             alt="고대비 테마로 그린 견본 문서. 왼쪽은 라이트, 오른쪽은 다크. 제목 · 링크 · 인라인 코드 · 인용 · 알림 상자 · 표 · 코드 블록이 있다">
+        <figcaption>고대비 — 왼쪽 라이트, 오른쪽 다크</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <h2><span class="mark" aria-hidden="true">#</span>Windows에서도</h2>

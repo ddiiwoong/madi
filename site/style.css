@@ -152,6 +152,37 @@ figure { margin: 0; }
 .showcase { margin: 28px auto 8px; max-width: 880px; }
 figcaption { margin-top: 10px; text-align: center; color: var(--text-faint); font-size: 14px; }
 
+/* 테마 — 이름 단추로 한 장씩 본다. :has()가 없는 브라우저는 단추 없이 여덟 장을 차례로 보인다. */
+.theme-tabs { display: none; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.theme-tabs input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.theme-tabs label {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-dim);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.theme-tabs label:hover { border-color: var(--green); }
+.theme-tabs input:checked + label { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.theme-tabs input:focus-visible + label { outline: 2px solid var(--link); outline-offset: 2px; }
+.theme-shot + .theme-shot { margin-top: 28px; }
+@supports selector(:has(*)) {
+  .theme-tabs { display: flex; }
+  .theme-shot { display: none; }
+  .theme-shot + .theme-shot { margin-top: 0; }
+  .themes:has(#theme-standard:checked) [data-theme="standard"],
+  .themes:has(#theme-notion:checked) [data-theme="notion"],
+  .themes:has(#theme-confluence:checked) [data-theme="confluence"],
+  .themes:has(#theme-github:checked) [data-theme="github"],
+  .themes:has(#theme-obsidian:checked) [data-theme="obsidian"],
+  .themes:has(#theme-paper:checked) [data-theme="paper"],
+  .themes:has(#theme-solarized:checked) [data-theme="solarized"],
+  .themes:has(#theme-highContrast:checked) [data-theme="highContrast"] { display: block; }
+}
+
 /* 절 */
 section { padding: 52px 0; border-top: 1px solid var(--border); }
 section h2 { margin: 0 0 6px; font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; }

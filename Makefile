@@ -154,6 +154,9 @@ screenshots:
 		scripts/screenshots/main.swift
 	@$(BUILD)/screenshots/render docs/images/sample.md docs/images
 	@$(BUILD)/screenshots/render docs/images/en/sample.md docs/images/en
+	@mkdir -p site/images/themes site/images/en/themes
+	@$(BUILD)/screenshots/render --themes docs/images/themes.md site/images/themes
+	@$(BUILD)/screenshots/render --themes docs/images/en/themes.md site/images/en/themes
 
 # 앱 아이콘 — scripts/icon/main.swift가 크기마다 따로 그리고 iconutil이 .icns로 묶는다.
 # 결과(Sources/Madi/Resources/AppIcon.icns)는 저장소에 둔다 — 빌드가 이 타깃에 기대지 않게.

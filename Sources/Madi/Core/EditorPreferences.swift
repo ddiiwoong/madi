@@ -46,7 +46,7 @@ public struct EditorPreferences: Equatable, Sendable {
         case confluence
         /// GitHub 문서와 같은 색. 올렸을 때의 모양으로 본다.
         case github
-        /// Obsidian 기본 테마의 색 — 보라 강조색의 링크와 인용 막대, 다크는 #1E1E1E.
+        /// Obsidian 기본 테마의 색 — 보라 강조색의 링크와 인용 막대, 다크는 #1C1C1C.
         case obsidian
         /// 따뜻한 미색 바탕에 짙은 갈색 글 — 긴 원고를 읽기 편하다.
         case paper
