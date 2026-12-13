@@ -20,6 +20,9 @@ final class TranslationPaneView: NSView, MarkdownEditorDelegate {
     private let statusLabel = NSTextField(labelWithString: "")
     private let saveButton = NSButton(title: String(localized: "저장"), target: nil, action: nil)
     private let closeButton = NSButton()
+    /// 칸에 마지막으로 실은 설정 — 번역 방향이 바뀌면 같은 설정을 새 언어에 맞게 다시 싣는다.
+    private var preferences = EditorPreferences.standard
+    private var direction: TranslationDirection
     /// 번역본의 front matter. 원문 창과 같은 방식이다 — 편집기에는 본문만 싣고, 저장할 때 원래
     /// 블록에 다시 붙인다.
     private var frontMatter: FrontMatter?
@@ -43,6 +46,7 @@ final class TranslationPaneView: NSView, MarkdownEditorDelegate {
 
     init(document: MarkdownDocument, direction: TranslationDirection) {
         self.document = document
+        self.direction = direction
         super.init(frame: NSRect(x: 0, y: 0, width: 420, height: 600))
         build(direction: direction)
         document.changeCountDidChange = { [weak self] in self?.refreshStatus() }
@@ -117,6 +121,13 @@ final class TranslationPaneView: NSView, MarkdownEditorDelegate {
 
     // MARK: 글
 
+    /// 설정을 싣는다. 영어 번역본은 기본 Pretendard 대신 macOS 시스템 글꼴로 그린다
+    /// (`EditorPreferences.forTranslationTarget`). 원문 창은 이 길을 쓰지 않는다.
+    func apply(_ preferences: EditorPreferences) {
+        self.preferences = preferences
+        editor.apply(preferences.forTranslationTarget(direction.target))
+    }
+
     /// 번역본 전체(front matter 포함)를 싣는다.
     func load(markdown: String) {
         let parsed = FrontMatter.parse(markdown)
@@ -147,7 +158,9 @@ final class TranslationPaneView: NSView, MarkdownEditorDelegate {
 
     /// 다시 번역이 방향을 바꿨을 수 있다(언어를 골라 다시 번역).
     func setDirection(_ direction: TranslationDirection) {
+        self.direction = direction
         statusLabel.stringValue = direction.label
+        apply(preferences)
     }
 
     var directionText: String { statusLabel.stringValue }

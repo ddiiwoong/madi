@@ -25,6 +25,23 @@ final class FontPreferenceTests: XCTestCase {
         XCTAssertEqual(heading.pointSize, theme.bodyPointSize * MarkdownTheme.headingScale[0], accuracy: 0.01)
     }
 
+    /// 기본 Pretendard를 쓰는 영어 번역본만 시스템 글꼴로 — 다른 글꼴을 고른 사용자와 다른 언어는 그대로다.
+    func testTranslationTargetEnglishUsesSystemFontOnlyWithBundledFont() {
+        var preferences = EditorPreferences.standard
+        XCTAssertEqual(preferences.bodyFontFamily, "Pretendard")
+        XCTAssertNil(preferences.forTranslationTarget("en").bodyFontFamily)
+        XCTAssertNil(preferences.forTranslationTarget("en-US").bodyFontFamily)
+        XCTAssertEqual(preferences.forTranslationTarget("ko").bodyFontFamily, "Pretendard")
+        XCTAssertEqual(preferences.bodyFontFamily, "Pretendard", "원본 설정은 바뀌지 않는다")
+
+        // 사람이 고른 글꼴이 이긴다.
+        preferences.bodyFontFamily = "Helvetica"
+        XCTAssertEqual(preferences.forTranslationTarget("en").bodyFontFamily, "Helvetica")
+        // 시스템을 고른 사람도 그대로(이미 시스템이다).
+        preferences.bodyFontFamily = nil
+        XCTAssertNil(preferences.forTranslationTarget("en").bodyFontFamily)
+    }
+
     /// 이 Mac에 없는 이름은 시스템 글꼴로 떨어진다 — 설정을 다른 Mac으로 옮겨도 화면이 깨지지 않는다.
     func testMissingFamilyFallsBackToSystem() {
         var theme = MarkdownTheme()

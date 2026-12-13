@@ -56,6 +56,20 @@ final class DocumentWindowControllerTests: XCTestCase {
         return (document, controller)
     }
 
+    private func registerBundledFonts() {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let fonts = root.appendingPathComponent("Sources/Madi/Resources/Fonts")
+        XCTAssertTrue(BundledFonts.register(from: fonts).isEmpty)
+    }
+
+    private func font(of needle: String, in editor: MarkdownEditorView) -> NSFont? {
+        let storage = editor.textView.textStorage!
+        let range = (storage.string as NSString).range(of: needle)
+        guard range.location != NSNotFound else { return nil }
+        return storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+    }
+
     /// 도구 막대의 칸이 눌려 있는가. 묶음은 사이드바(`목차 · 폴더 · 최근`)와 보기(`원본 보기 · 나란히 번역`) 둘이다.
     private func isPressed(_ label: String, in controller: DocumentWindowController) -> Bool? {
         for group in [controller.sidebarGroup, controller.viewGroup].compactMap({ $0 }) {
@@ -947,6 +961,64 @@ final class DocumentWindowControllerTests: XCTestCase {
         let left = try XCTUnwrap(controller.contentSplit.arrangedSubviews.first).frame.width
         let right = session.pane.frame.width
         XCTAssertEqual(left, right, accuracy: 4, "반씩 나눈다")
+    }
+
+    /// 영어 번역본은 기본 Pretendard 대신 macOS 시스템 글꼴로 그린다 — 원문은 Pretendard 그대로다.
+    func testEnglishTranslationPaneUsesSystemBodyFont() throws {
+        registerBundledFonts()
+        let (_, controller, session) = openSideBySide("# 제목\n\nMadi 본문\n")
+        let source = try XCTUnwrap(font(of: "Madi", in: controller.editor))
+        let translation = try XCTUnwrap(font(of: "Body", in: session.pane.editor))
+        XCTAssertEqual(source.familyName, "Pretendard")
+        XCTAssertEqual(translation.fontName, NSFont.systemFont(ofSize: translation.pointSize).fontName)
+        // 시스템 글꼴은 진짜 기울임꼴이 있다 — 억지로 기울이지 않는다.
+        let storage = session.pane.editor.textView.textStorage!
+        let body = (storage.string as NSString).range(of: "Body")
+        XCTAssertNil(storage.attribute(.obliqueness, at: body.location, effectiveRange: nil))
+    }
+
+    /// 사람이 고른 글꼴은 영어 번역본에서도 이긴다 — 설정을 바꿔도 되돌아가지 않는다.
+    func testChosenBodyFontWinsInEnglishTranslationPane() throws {
+        registerBundledFonts()
+        let store = PreferenceStore(defaults: MemoryDefaults())
+        let (_, controller) = open("# 제목\n\n본문\n", store: store)
+        controller.openSideBySide(composed: "# Title\n\nBody\n", direction: english,
+                                  sourceBody: controller.editor.markdown)
+        var chosen = EditorPreferences.standard
+        chosen.bodyFontFamily = "Helvetica"
+        store.save(chosen)
+        NotificationCenter.default.post(name: PreferenceStore.didChange, object: nil)
+        let session = try XCTUnwrap(controller.sideBySide)
+        let translation = try XCTUnwrap(font(of: "Body", in: session.pane.editor))
+        XCTAssertEqual(translation.familyName, "Helvetica")
+    }
+
+    /// 다시 번역으로 방향이 한국어 → 영어로 바뀌면 그 칸의 글꼴도 바뀐다.
+    func testChangingTranslationDirectionUpdatesThePanesFont() throws {
+        registerBundledFonts()
+        let (_, controller) = open("# Title\n\nBody\n")
+        let korean = TranslationDirection(source: "en", target: "ko")
+        controller.openSideBySide(composed: "# 제목\n\nMadi 본문\n", direction: korean,
+                                  sourceBody: controller.editor.markdown)
+        let session = try XCTUnwrap(controller.sideBySide)
+        XCTAssertEqual(try XCTUnwrap(font(of: "Madi", in: session.pane.editor)).familyName, "Pretendard")
+
+        controller.finishRetranslation("# Title\n\nMadi body\n", direction: english,
+                                       sourceBody: controller.editor.markdown)
+        let translation = try XCTUnwrap(font(of: "Madi", in: session.pane.editor))
+        XCTAssertEqual(translation.fontName, NSFont.systemFont(ofSize: translation.pointSize).fontName)
+    }
+
+    /// 영어 → 한국어 번역본은 Pretendard 그대로다.
+    func testKoreanTranslationPaneKeepsBundledBodyFont() throws {
+        registerBundledFonts()
+        let (_, controller) = open("# Title\n\nBody\n")
+        let direction = TranslationDirection(source: "en", target: "ko")
+        controller.openSideBySide(composed: "# 제목\n\nMadi 본문\n", direction: direction,
+                                  sourceBody: controller.editor.markdown)
+        let session = try XCTUnwrap(controller.sideBySide)
+        let translation = try XCTUnwrap(font(of: "Madi", in: session.pane.editor))
+        XCTAssertEqual(translation.familyName, "Pretendard")
     }
 
     func testTranslationFrontMatterGoesToItsCardNotTheEditor() {
