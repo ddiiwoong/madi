@@ -7,12 +7,12 @@ import AppKit
 ///
 /// 값을 고른 규칙: 글자는 바탕과 **4.5 : 1 이상**(코드 글자는 코드 바탕 위에서), 마커는 3 : 1 이상,
 /// 인용 글은 본문보다 옅되 4.5 : 1 이상. `MarkdownThemeContrastTests`가 모든 테마의 두 벌을 지킨다.
-/// Solarized는 원래 강조색이 중간 밝기라 흰 바탕 위 글자로 쓰면 3~4 : 1이다 — 색상은 지키고 밝기만
-/// 옮겨 기준을 넘겼다. GitHub는 Primer의 색(github.com 문서 화면)을 그대로 썼다.
-///
-/// Notion · Confluence · Obsidian은 그 앱의 **바탕 · 글 · 링크 · 코드 바탕**을 따랐다(Notion은 공개된 색표,
-/// Confluence는 Atlassian 디자인 토큰, Obsidian은 기본 테마). 그 앱들이 정하지 않은 자리(코드 강조색 다섯, 알림
-/// 다섯)는 그 앱의 색표에서 가까운 색을 골라 대비 기준까지 밝기만 옮겼다. 글꼴은 테마가 아니라 글꼴 탭이 정한다.
+/// Notion · Confluence · GitHub · Obsidian · Solarized는 그 앱이 실제로 쓰는 색을 두 벌 다 따랐다 — Notion은
+/// 공개 페이지가 라이트 · 다크에서 쓰는 CSS 변수, Confluence는 `@atlaskit/tokens`, GitHub는 `@primer/primitives`
+/// (구문 강조는 github.com의 코드 색), Obsidian은 데스크톱 앱 기본 테마의 `app.css`, Solarized는 원래 색표.
+/// 그 색이 위 기준에 못 미치면 색상은 지키고 기준에 닿을 만큼만 밝기를 옮겼다(Solarized의 강조색은 중간
+/// 밝기라 거의 다 옮겼다). 그 앱이 정하지 않은 자리(Notion의 구문 강조)는 그 앱 색표의 가까운 색에서 골랐다.
+/// 글꼴은 테마가 아니라 글꼴 탭이 정한다.
 @MainActor
 struct ThemePalette {
     var background: NSColor
@@ -94,23 +94,23 @@ struct ThemePalette {
                 caution: pair(0xA3_1C_1C, 0xFF_81_82))
 
         case .notion:
-            // 글 #37352F · 다크 #D4D4D4(바탕 #191919), 코드 블록 바탕 #F7F6F3. 링크는 글 색에 밑줄이고 인용 막대도
-            // 글 색이다(Notion이 그렇게 그린다). 알림은 Notion 글 색표(파랑 · 초록 · 보라 · 주황 · 빨강)에서.
+            // 글 #2C2C2B · 다크 #F0EFED(바탕 #191919), 코드 블록 바탕 #F7F6F3 · #272727. 링크는 글 색에 밑줄이고
+            // 인용 막대도 글 색이다(Notion이 그렇게 그린다). 알림은 Notion 글 색(파랑 · 초록 · 보라 · 주황 · 빨강)에서.
             return ThemePalette(
-                background: pair(0xFF_FF_FF, 0x19_19_19), text: pair(0x37_35_2F, 0xD4_D4_D4),
-                dim: pair(0x86_85_7F, 0x8C_8C_8C),
-                quote: pair(0x55_53_4E, 0xB4_B4_B4), quoteBar: pair(0x37_35_2F, 0xD4_D4_D4),
-                link: pair(0x37_35_2F, 0xD4_D4_D4),
-                codeText: pair(0x37_35_2F, 0xD4_D4_D4), codeBackground: pair(0xF7_F6_F3, 0x25_25_25),
-                rule: pair(0xE3_E2_E0, 0x37_37_37),
-                tableLine: pair(0xDC_DB_D7, 0x3A_3A_3A), tableHeaderBackground: pair(0xF7_F6_F3, 0x20_20_20),
+                background: pair(0xFF_FF_FF, 0x19_19_19), text: pair(0x2C_2C_2B, 0xF0_EF_ED),
+                dim: pair(0x7D_7A_75, 0xAD_A9_A3),
+                quote: pair(0x5F_5E_59, 0xBC_BA_B6), quoteBar: pair(0x2C_2C_2B, 0xF0_EF_ED),
+                link: pair(0x2C_2C_2B, 0xF0_EF_ED),
+                codeText: pair(0x2C_2C_2B, 0xF0_EF_ED), codeBackground: pair(0xF7_F6_F3, 0x27_27_27),
+                rule: pair(0xE6_E5_E3, 0x38_38_36),
+                tableLine: pair(0xE3_E1_DF, 0x38_38_36), tableHeaderBackground: pair(0xF9_F8_F7, 0x20_20_20),
                 selection: pair(0xC1_DC_F7, 0x24_40_5E),
                 keyword: pair(0x07_67_9A, 0xCC_99_CD), type: pair(0xB8_30_4F, 0x6F_A8_DC),
                 string: pair(0x4E_7A_00, 0x7E_C6_99), comment: pair(0x5F_6B_76, 0x99_99_99),
                 number: pair(0x99_00_55, 0xF0_8D_49),
-                note: pair(0x2B_6E_95, 0x4A_A6_DD), tip: pair(0x3B_75_56, 0x5B_AE_7E),
-                important: pair(0x84_57_A6, 0xAF_7E_E0), warning: pair(0xA8_5A_0A, 0xD3_8B_55),
-                caution: pair(0xC0_40_3B, 0xE8_66_64))
+                note: pair(0x35_78_C3, 0x42_84_CC), tip: pair(0x47_82_61, 0x50_94_6E),
+                important: pair(0x94_62_B0, 0x9D_6F_B6), warning: pair(0xAD_65_25, 0xD2_7B_2D),
+                caution: pair(0xCD_4A_41, 0xD2_5C_53))
 
         case .confluence:
             // Atlassian 토큰: text #292A2E · #CECFD2, link #1868DB · #669DF1, surface #FFFFFF · #1F1F21,
@@ -120,35 +120,35 @@ struct ThemePalette {
                 dim: pair(0x6B_6E_76, 0x96_99_9E),
                 quote: pair(0x50_52_58, 0xA9_AB_AF), quoteBar: pair(0xC9_CB_CF, 0x4B_4D_51),
                 link: pair(0x18_68_DB, 0x66_9D_F1),
-                codeText: pair(0x29_2A_2E, 0xCE_CF_D2), codeBackground: pair(0xF0_F1_F2, 0x2B_2C_2F),
-                rule: pair(0xDD_DE_E1, 0x3D_3F_43),
+                codeText: pair(0x29_2A_2E, 0xCE_CF_D2), codeBackground: pair(0xF0_F1_F2, 0x2B_2B_2E),
+                rule: pair(0xDD_DE_DD, 0x37_37_3A),
                 tableLine: pair(0xC9_CB_CF, 0x4B_4D_51), tableHeaderBackground: pair(0xF0_F1_F2, 0x2B_2C_2F),
                 selection: pair(0xD6_E5_FB, 0x1C_2B_42),
-                keyword: pair(0x5E_4D_B2, 0xB8_AC_F6), type: pair(0x20_6A_83, 0x9D_D9_EE),
-                string: pair(0x21_6E_4E, 0x7E_E2_B8), comment: pair(0x62_65_6C, 0x96_99_9E),
+                keyword: pair(0x80_3F_A5, 0xD8_A0_F7), type: pair(0x20_6A_83, 0x9D_D9_EE),
+                string: pair(0x21_6E_4E, 0x7E_E2_B8), comment: pair(0x6B_6E_76, 0x96_99_9E),
                 number: pair(0xAE_2E_24, 0xFD_98_91),
-                note: pair(0x18_68_DB, 0x66_9D_F1), tip: pair(0x21_6E_4E, 0x7E_E2_B8),
-                important: pair(0x5E_4D_B2, 0xB8_AC_F6), warning: pair(0xA5_48_00, 0xFE_C5_7B),
+                note: pair(0x15_58_BC, 0x8F_B8_F6), tip: pair(0x4C_6B_1F, 0xB3_DF_72),
+                important: pair(0x80_3F_A5, 0xD8_A0_F7), warning: pair(0x9E_4C_00, 0xFB_C8_28),
                 caution: pair(0xAE_2E_24, 0xFD_98_91))
 
         case .obsidian:
-            // 기본 테마: 글 #222222 · #DADADA, 바탕 #FFFFFF · #1E1E1E, 옅은 글 #5C5C5C · #B3B3B3. 강조색(보라)이 링크와
-            // 인용 막대다 — 흰 바탕의 링크는 대비를 맞추려고 조금 짙게(#6E46DC) 했다.
+            // 기본 테마: 글 #222222 · #DADADA, 바탕 #FFFFFF · #1C1C1C, 옅은 글 #5C5C5C · #B3B3B3. 강조색(보라)이 링크와
+            // 인용 막대다 — 흰 바탕의 링크만 #8A5CF5가 4.5 : 1에 조금 못 미쳐 #8656F5로 했다.
             return ThemePalette(
-                background: pair(0xFF_FF_FF, 0x1E_1E_1E), text: pair(0x22_22_22, 0xDA_DA_DA),
-                dim: pair(0x8A_8A_8A, 0x8A_8A_8A),
-                quote: pair(0x5C_5C_5C, 0xB3_B3_B3), quoteBar: pair(0x8A_5C_F5, 0xA8_8B_FA),
-                link: pair(0x6E_46_DC, 0xA8_8B_FA),
-                codeText: pair(0x2E_2E_2E, 0xDA_DA_DA), codeBackground: pair(0xF6_F6_F6, 0x26_26_26),
-                rule: pair(0xE0_E0_E0, 0x36_36_36),
-                tableLine: pair(0xD4_D4_D4, 0x40_40_40), tableHeaderBackground: pair(0xFA_FA_FA, 0x26_26_26),
+                background: pair(0xFF_FF_FF, 0x1C_1C_1C), text: pair(0x22_22_22, 0xDA_DA_DA),
+                dim: pair(0x94_94_94, 0x67_67_67),
+                quote: pair(0x5C_5C_5C, 0xB3_B3_B3), quoteBar: pair(0x8A_5C_F5, 0xA6_8A_F9),
+                link: pair(0x86_56_F5, 0xA6_8A_F9),
+                codeText: pair(0x22_22_22, 0xDA_DA_DA), codeBackground: pair(0xFA_FA_FA, 0x23_23_23),
+                rule: pair(0xE4_E4_E4, 0x33_33_33),
+                tableLine: pair(0xE1_E1_E1, 0x33_33_33), tableHeaderBackground: pair(0xFA_FA_FA, 0x23_23_23),
                 selection: pair(0xE3_DA_FD, 0x3B_31_59),
-                keyword: pair(0xBC_2A_73, 0xFA_99_CD), type: pair(0x00_77_7A, 0x53_DF_DD),
-                string: pair(0x08_7A_35, 0x44_CF_6E), comment: pair(0x6B_6B_6B, 0x92_92_92),
-                number: pair(0x6A_44_D8, 0xA8_82_FF),
-                note: pair(0x08_60_C4, 0x5A_A4_FF), tip: pair(0x00_76_72, 0x53_DF_DD),
-                important: pair(0x6E_46_DC, 0xA8_82_FF), warning: pair(0xA6_52_00, 0xE9_97_3F),
-                caution: pair(0xC8_21_3A, 0xFB_64_69))
+                keyword: pair(0xD3_2E_7D, 0xFA_99_CD), type: pair(0x00_81_7F, 0x53_DF_DD),
+                string: pair(0x06_85_38, 0x44_CF_6E), comment: pair(0x73_73_73, 0x8A_8A_8A),
+                number: pair(0x78_52_EE, 0xA8_82_FF),
+                note: pair(0x08_6D_DD, 0x0D_80_FF), tip: pair(0x00_84_82, 0x53_DF_DD),
+                important: pair(0x78_52_EE, 0xA8_82_FF), warning: pair(0xBB_5C_00, 0xE9_97_3F),
+                caution: pair(0xE7_20_38, 0xFB_46_4C))
 
         case .paper:
             return ThemePalette(
@@ -177,7 +177,7 @@ struct ThemePalette {
                 rule: pair(0xD1_D9_E0, 0x3D_44_4D),
                 tableLine: pair(0xD1_D9_E0, 0x3D_44_4D), tableHeaderBackground: pair(0xF6_F8_FA, 0x15_1B_23),
                 selection: pair(0xCC_E4_FF, 0x1F_3B_5E),
-                keyword: pair(0xCF_22_2E, 0xFF_7B_72), type: pair(0x95_38_00, 0xFF_A6_57),
+                keyword: pair(0xCF_22_2E, 0xFF_7B_72), type: pair(0x66_39_BA, 0xD2_A8_FF),
                 string: pair(0x0A_30_69, 0xA5_D6_FF), comment: pair(0x59_63_6E, 0x91_98_A1),
                 number: pair(0x05_50_AE, 0x79_C0_FF),
                 note: pair(0x09_69_DA, 0x44_93_F8), tip: pair(0x1A_7F_37, 0x3F_B9_50),
@@ -187,20 +187,20 @@ struct ThemePalette {
         case .solarized:
             // 바탕은 base3 · base03, 코드 바탕은 base2 · base02 그대로다.
             return ThemePalette(
-                background: pair(0xFD_F6_E3, 0x00_2B_36), text: pair(0x4A_5D_65, 0x9B_A9_A9),
-                dim: pair(0x6F_81_86, 0x7A_8E_92),
-                quote: pair(0x5B_6E_75, 0x86_97_9A), quoteBar: pair(0xD6_CF_B9, 0x2E_4A_52),
-                link: pair(0x1D_6B_A3, 0x5A_A9_E0),
-                codeText: pair(0x4A_5D_65, 0x9B_A9_A9), codeBackground: pair(0xEE_E8_D5, 0x07_36_42),
+                background: pair(0xFD_F6_E3, 0x00_2B_36), text: pair(0x58_6C_73, 0x8B_9B_9D),
+                dim: pair(0x82_92_92, 0x5D_74_7B),
+                quote: pair(0x5F_74_7C, 0x83_94_96), quoteBar: pair(0xD6_CF_B9, 0x2E_4A_52),
+                link: pair(0x20_76_B3, 0x2F_93_D9),
+                codeText: pair(0x58_6C_73, 0x8B_9B_9D), codeBackground: pair(0xEE_E8_D5, 0x07_36_42),
                 rule: pair(0xD6_CF_B9, 0x2E_4A_52),
                 tableLine: pair(0xD3_CC_B5, 0x2F_50_59), tableHeaderBackground: pair(0xEE_E8_D5, 0x07_36_42),
-                selection: pair(0xE3_D9_BB, 0x0A_3F_4C),
-                keyword: pair(0x5A_6A_00, 0xA3_B8_00), type: pair(0x76_56_00, 0xD1_A9_28),
-                string: pair(0x1A_70_69, 0x3D_BD_B2), comment: pair(0x52_64_6A, 0x8A_9C_9F),
-                number: pair(0xA3_24_5F, 0xEC_74_A8),
-                note: pair(0x1D_6B_A3, 0x5A_A9_E0), tip: pair(0x5A_6A_00, 0xA3_B8_00),
-                important: pair(0x55_49_A0, 0x9D_A1_E6), warning: pair(0x84_55_00, 0xD8_AA_2A),
-                caution: pair(0xAE_2A_27, 0xF2_72_6C))
+                selection: pair(0xDF_EB_F4, 0x09_32_4F),
+                keyword: pair(0x61_6F_00, 0x8D_A2_00), type: pair(0x84_64_00, 0xC0_91_00),
+                string: pair(0x1E_74_6E, 0x2C_A9_9F), comment: pair(0x5D_6B_6B, 0x85_9C_A3),
+                number: pair(0xBF_2A_72, 0xE1_74_A9),
+                note: pair(0x20_76_B3, 0x2F_93_D9), tip: pair(0x69_78_00, 0x85_99_00),
+                important: pair(0x63_69_C0, 0x83_87_CD), warning: pair(0x8F_6C_00, 0xB5_89_00),
+                caution: pair(0xDA_29_25, 0xE5_64_62))
 
         case .highContrast:
             return ThemePalette(

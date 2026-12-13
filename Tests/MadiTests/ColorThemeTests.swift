@@ -43,7 +43,11 @@ final class ColorThemeTests: XCTestCase {
                        themes.count, "테마마다 바탕이 다르다")
     }
 
-    /// 새 테마 셋의 바탕 · 글 · 링크가 그 앱의 색이다(라이트 · 다크). 링크가 글 색인 것은 Notion이 그렇게 그려서다.
+    /// 다른 앱을 따른 테마 다섯의 바탕 · 글 · 링크가 그 앱의 색이다(라이트 · 다크). 링크가 글 색인 것은 Notion이 그렇게
+    /// 그려서다. 2026-12-13에 그 앱의 지금 값으로 다시 맞췄다 — Notion은 공개 페이지의 CSS 변수, Confluence는
+    /// `@atlaskit/tokens`, Obsidian은 데스크톱 1.15.1의 app.css, GitHub는 `@primer/primitives`, Solarized는 원래 색표.
+    /// 4.5 : 1에 못 미치는 값(Obsidian의 라이트 링크, Solarized의 라이트 글 · 링크와 다크 링크)만 색상을 두고 밝기를
+    /// 그 기준까지만 옮겼다.
     func testNewThemesUseTheirAppsColors() throws {
         func hex(_ color: NSColor, _ name: NSAppearance.Name) throws -> UInt32 {
             var resolved: NSColor?
@@ -56,9 +60,11 @@ final class ColorThemeTests: XCTestCase {
         }
         let expected: [(EditorPreferences.ColorTheme, background: (UInt32, UInt32), text: (UInt32, UInt32),
                         link: (UInt32, UInt32))] = [
-            (.notion, (0xFFFFFF, 0x191919), (0x37352F, 0xD4D4D4), (0x37352F, 0xD4D4D4)),
+            (.notion, (0xFFFFFF, 0x191919), (0x2C2C2B, 0xF0EFED), (0x2C2C2B, 0xF0EFED)),
             (.confluence, (0xFFFFFF, 0x1F1F21), (0x292A2E, 0xCECFD2), (0x1868DB, 0x669DF1)),
-            (.obsidian, (0xFFFFFF, 0x1E1E1E), (0x222222, 0xDADADA), (0x6E46DC, 0xA88BFA)),
+            (.obsidian, (0xFFFFFF, 0x1C1C1C), (0x222222, 0xDADADA), (0x8656F5, 0xA68AF9)),
+            (.github, (0xFFFFFF, 0x0D1117), (0x1F2328, 0xF0F6FC), (0x0969DA, 0x4493F8)),
+            (.solarized, (0xFDF6E3, 0x002B36), (0x586C73, 0x8B9B9D), (0x2076B3, 0x2F93D9)),
         ]
         for (theme, background, text, link) in expected {
             let palette = ThemePalette.palette(for: theme)
