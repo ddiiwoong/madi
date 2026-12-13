@@ -310,6 +310,21 @@ public struct EditorPreferences: Equatable, Sendable {
         self.headingFont = HeadingFont.normalized(headingFont)
     }
 
+    /// 나란히 보기 번역본 칸에 실을 설정 — 대상이 영어이고 본문 글꼴이 기본(앱에 든 Pretendard)이면
+    /// macOS 시스템 글꼴로 바꾼다(2026-12-14 사용자 요청).
+    ///
+    /// Pretendard의 영문은 한글과 함께 쓰도록 다듬어 영어만 있는 글에서는 빡빡해 보이고, 앱에 든 것은
+    /// 보통 · 굵게뿐이라 영문 기울임이 억지로 비스듬해진다. 시스템 글꼴은 macOS 영문에 맞고 진짜
+    /// 기울임꼴이 있다. **사람이 다른 글꼴을 골랐으면 그대로 둔다.** 원문 · 한국어 번역본은 이 값을
+    /// 부르지 않으므로 Pretendard 그대로다.
+    public func forTranslationTarget(_ target: String) -> EditorPreferences {
+        let base = target.split(separator: "-").first.map(String.init) ?? target
+        guard base == "en", bodyFontFamily == Self.standard.bodyFontFamily else { return self }
+        var next = self
+        next.bodyFontFamily = nil // 시스템 글꼴
+        return next
+    }
+
     /// 빈 이름과 공백뿐인 이름은 '시스템'(`nil`)이다 — 저장소에 손으로 쓴 빈 값이 이름 없는
     /// 글꼴을 찾게 하지 않는다.
     static func family(_ name: String?) -> String? {

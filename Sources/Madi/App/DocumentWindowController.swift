@@ -1119,7 +1119,7 @@ final class DocumentWindowController: NSWindowController {
         let pane = TranslationPaneView(document: document, direction: direction)
         pane.setCardCollapsed(preferences.collapsesFrontMatter)
         pane.onCardToggle = { [weak self] collapsed in self?.preferences.collapsesFrontMatter = collapsed }
-        pane.editor.apply(preferences.current)
+        pane.apply(preferences.current)
         // 그림의 상대 경로는 원문 폴더를 기준으로 푼다 — 번역본은 보통 원문 옆에 저장한다.
         pane.editor.documentURL = markdownDocument?.fileURL
         pane.load(markdown: composed)
@@ -1413,7 +1413,7 @@ final class DocumentWindowController: NSWindowController {
     /// 있는 것이 있는데 아무 일도 안 일어나면 사용자는 자기 잘못을 찾느라 시간을 버린다.
     @objc private func preferencesDidChange(_ note: Notification) {
         editor.apply(preferences.current)
-        sideBySide?.pane.editor.apply(preferences.current)
+        sideBySide?.pane.apply(preferences.current)
     }
 
     /// 블록 편집기를 띄운다 — 설계의 단계 1.
