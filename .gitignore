@@ -7,6 +7,7 @@ Madi.xcodeproj/
 .public-check-words
 # Windows판 — 편집기 묶음과 .NET 빌드 산출물
 windows/editor/dist/
+chromeos/dist/
 windows/**/bin/
 windows/**/obj/
 # winget 매니페스트를 만드는 스크립트를 import하면 생긴다(windows/winget/test-make-manifests.py)

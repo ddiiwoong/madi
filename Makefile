@@ -187,8 +187,22 @@ winget:
 		|| { tail -20 $(BUILD)/winget-test.log; exit 1; }
 	@python3 windows/winget/make-manifests.py $(if $(VERSION),--version $(VERSION))
 
+# 크롬북판(PWA) — `chromeos/`. 편집기는 Windows판의 것을 그대로 쓰고(`windows/editor`) 껍데기만 브라우저로 만든다.
+# esbuild · tsc는 `windows/editor/node_modules`의 것을 쓴다(크롬북판에 npm 꾸러미를 따로 두지 않는다).
+EDITOR_BIN := windows/editor/node_modules/.bin
+.PHONY: chromeos
+chromeos:
+	@test -d windows/editor/node_modules || { echo "먼저 windows/editor에서 npm install을 돌리세요"; exit 1; }
+	@node chromeos/build.mjs
+
+# 형 검사가 규약까지 본다 — 껍데기가 편집기의 타입(`bridge.ts`)을 그대로 쓰므로, 편집기 쪽 메시지가 바뀌면 여기서 빨개진다.
+.PHONY: chromeos-test
+chromeos-test:
+	@$(EDITOR_BIN)/tsc -p chromeos
+	@node --test "chromeos/test/**/*.test.ts"
+
 clean:
-	rm -rf $(BUILD) $(PROJECT)
+	rm -rf $(BUILD) $(PROJECT) chromeos/dist
 
 open-log:
 	@tail -40 $(BUILD)/build.log
