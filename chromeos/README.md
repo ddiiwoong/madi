@@ -35,8 +35,13 @@ make chromeos-test       # 시험 26개(Node) + 형 검사
 python3 -m http.server 4178 --bind 127.0.0.1 --directory chromeos/dist
 ```
 
-크롬북에 넣으려면 `dist/`를 **HTTPS** 주소에 올리고(GitHub Pages로 충분합니다) Chrome에서 열어 주소창의 설치
-단추를 누릅니다. `http://`로는 설치도 파일 연결도 되지 않습니다(localhost는 예외).
+크롬북에 넣으려면 `dist/`를 **HTTPS** 주소에 올리고 Chrome에서 열어 주소창의 설치 단추를 누릅니다.
+`http://`로는 설치도 파일 연결도 되지 않습니다(localhost는 예외).
+
+> **공개 주소에 올리지 않는다**(2027-01-01 진웅 결정). GitHub Pages에 `/app/`으로 한 번 올렸다가 내렸다 —
+> 저장소가 공개인 한 Pages에는 접근 제한을 걸 수 없기 때문이다. 쓸 수 있는 길은 **tailnet 전용 주소**
+> (`tailscale serve`, 퍼널이 아니다)나 크롬북 자신의 **localhost**뿐이다. 이 결정을 모르고 `.github/workflows/pages.yml`에
+> 다시 `/app/`을 넣지 말 것.
 
 ## 1단계에서 되는 것
 
