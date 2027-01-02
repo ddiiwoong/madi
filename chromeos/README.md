@@ -31,7 +31,7 @@ windows/editor/src  ────────────────────
 
 ```sh
 make chromeos            # chromeos/dist/(웹 앱) · dist-extension/(확장 프로그램) · .build/madi-chromeos.zip
-make chromeos-test       # 시험 31개(Node) + 형 검사
+make chromeos-test       # 시험 37개(Node) + 형 검사
 python3 -m http.server 4178 --bind 127.0.0.1 --directory chromeos/dist
 ```
 
@@ -61,6 +61,8 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory chromeos/dist
 
 - 편집기 전부 — 라이브 프리뷰, 표, 코드 블록 문법 색, Mermaid · KaTeX, 목차, 찾기 · 바꾸기, 테마 여덟, 빠른 열기 ·
   명령 팔레트, 서식 막대, 한글 입력(브라우저가 맡습니다)
+- **메뉴 막대**(파일 · 편집 · 서식 · 보기) — Windows판과 같은 차례. F10, Alt+F · E · O · V로도 엽니다(`src/menu.ts` · `menu-model.ts`).
+  고친 것이 있을 때 새로 만들기 · 열기는 새 창으로 갑니다
 - **열기 · 저장 · 다른 이름으로 저장 · 다시 읽기** — File System Access API. 한 번 연 파일은 핸들을 두어 Ctrl+S가
   그 자리에 바로 씁니다(자동 저장도). 바이트는 그대로 오가므로 인코딩 · 줄 끝 · BOM은 편집기가 정한 그대로입니다
 - **파일 앱에서 두 번 눌러 열기** — 매니페스트의 `file_handlers`(`.md` · `.markdown` · `.txt` · `.log`)
@@ -79,7 +81,6 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory chromeos/dist
 | **바깥에서 바뀐 파일 따라 읽기** | 웹에는 파일 지켜보기가 없다. 2단계에서 핸들의 `lastModified`를 주기적으로 보는 수밖에 없다 |
 | **번역** | 엔진(Bergamot)은 wasm이라 브라우저에서 돌지만, 모델(수십 MB)을 받아 둘 길을 아직 만들지 않았다 |
 | **LLM 교정** | 키를 브라우저 저장소에 두게 되고(OS 금고가 없다), 프로바이더가 브라우저 출처의 호출을 CORS로 막는지 재 보지 않았다 |
-| **메뉴 막대 · 창 닫기** | 껍데기(WPF)의 것이다. 브라우저 창에는 없다 — 단축키는 그대로 된다 |
 | **`madi://` 스킴** | 웹 앱은 자기 스킴을 맡을 수 없다. `web+madi://`만 된다(브라우저 규칙) |
 | **경로로 여는 링크**(`?path=`) | 브라우저에 디스크 경로가 없다. 까닭을 토스트로 말한다 |
 

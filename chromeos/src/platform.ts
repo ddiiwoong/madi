@@ -66,13 +66,14 @@ export function browserPlatform(): BrowserPlatform {
       return Promise.resolve();
     },
     readSettings() {
-      const stored = localStorage.getItem(settingsKey);
-      if (stored === null) return {};
+      let stored: unknown = {};
       try {
-        return JSON.parse(stored) as unknown;
+        stored = JSON.parse(localStorage.getItem(settingsKey) ?? "{}");
       } catch {
-        return {}; // 망가진 값 — 기본값으로 간다(편집기가 `normalizeSettings`로 채운다).
+        // 망가진 값 — 기본값으로 간다(편집기가 `normalizeSettings`로 채운다).
       }
+      // 크롬북판은 메뉴 막대를 늘 보인다 — 편집기는 이 값이 켜져 있어야 Alt · Alt+글자를 껍데기에 알린다.
+      return { ...(typeof stored === "object" && stored !== null ? stored : {}), showsMenuBar: true };
     },
     writeSettings(settings) {
       try {
@@ -88,6 +89,11 @@ export function browserPlatform(): BrowserPlatform {
       dirty = value;
     },
     dirty: () => dirty,
+    openWindow(query) {
+      // 같은 출처의 창이라 `noopener`를 쓰지 않는다 — 쓰면 열렸는지 알 수 없다.
+      const url = new URL(window.location.pathname + query, window.location.href);
+      return window.open(url.href, "_blank", "popup,width=1100,height=800") !== null;
+    },
     updateNotice() {
       return window.location.protocol === "chrome-extension:"
         ? {

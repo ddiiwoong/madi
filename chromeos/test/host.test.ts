@@ -42,6 +42,10 @@ function harness(overrides: Partial<Platform> = {}) {
     notify: (message) => calls.push(`notify:${message}`),
     close: () => true,
     updateNotice: () => ({ message: "새 판 안내", recovery: "방법" }),
+    openWindow: (query) => {
+      calls.push(`window:${query}`);
+      return true;
+    },
     ...overrides,
   };
   const host = createHost(platform, (message) => sent.push(message));
@@ -232,6 +236,44 @@ test("켤 때 설정을 먼저 보내고 문서를 연다 — 순서가 뒤집�
   assert.equal(sent[1]?.type, "open");
   const opened = sent[1];
   assert.equal(opened?.type === "open" ? opened.path : "x", null, "빈 문서는 저장할 자리가 없어야 한다");
+});
+
+const edited: EditorMessage = {
+  type: "state", name: "a.md", path: "pwa:/1/a.md", kind: "markdown", dirty: true, conflict: false,
+  source: false, follow: false, outline: false, notes: [],
+};
+
+test("고친 것이 있으면 새로 만들기는 새 창으로 — 여기 글을 덮지 않는다", () => {
+  const { host, sent, calls } = harness();
+  host.handle(edited);
+  host.handle({ type: "command", name: "new" });
+  assert.equal(last(sent, "open"), undefined, "고친 글을 빈 문서로 덮었다");
+  assert.ok(calls.includes("window:"), calls.join(" · "));
+});
+
+test("고친 것이 있으면 연 파일은 새 창으로, 창을 못 열면 열지 않고 말한다", async () => {
+  const picked: HostFile = { key: "pwa:/2/둘.md", name: "둘.md", bytes: new Uint8Array() };
+  const opening = harness({ pickOpen: () => Promise.resolve([picked]) });
+  opening.host.handle(edited);
+  opening.host.handle({ type: "command", name: "open" });
+  await settle();
+  assert.equal(last(opening.sent, "open"), undefined, "고친 글을 덮었다");
+  assert.ok(opening.calls.includes(`window:?open=${encodeURIComponent(picked.key!)}`), opening.calls.join(" · "));
+
+  const blocked = harness({ pickOpen: () => Promise.resolve([picked]), openWindow: () => false });
+  blocked.host.handle(edited);
+  blocked.host.handle({ type: "command", name: "open" });
+  await settle();
+  assert.equal(last(blocked.sent, "open"), undefined);
+  assert.ok(blocked.calls.some((call) => call.startsWith("notify:저장하지 않고")), blocked.calls.join(" · "));
+});
+
+test("빠른 열기에서 고른 최근 문서를 연다", async () => {
+  const { host, sent } = harness();
+  host.handle({ type: "openPath", path: "pwa:/1/a.md" });
+  await settle();
+  const opened = last(sent, "open");
+  assert.equal(opened?.type === "open" ? opened.path : null, "pwa:/1/a.md");
 });
 
 test("브라우저가 할 수 없는 것은 까닭을 말한다", () => {

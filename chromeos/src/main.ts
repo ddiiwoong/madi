@@ -4,12 +4,18 @@
 import { createHost } from "./host.ts";
 import { browserPlatform, installBridge } from "./platform.ts";
 import { fileFromHandle, supported } from "./files.ts";
+import { isDocumentKey } from "./keys.ts";
 import { watchLaunches, type LaunchQueue } from "./launch.ts";
+import { installMenuBar } from "./menu.ts";
 import { parseMadiUrl } from "./url.ts";
 
 const platform = browserPlatform();
+const menuBar = installMenuBar(platform.readSettings(), (command, arg) => host.run(command, arg));
 const bridge = installBridge(
-  (message) => host.handle(message),
+  (message) => {
+    menuBar.observe(message);
+    host.handle(message);
+  },
   (id, dropped) => void droppedFiles(id, dropped),
 );
 const host = createHost(platform, (message) => bridge.send(message));
@@ -53,6 +59,18 @@ function launchedFile(): Promise<{ key: string; name: string; bytes: Uint8Array 
   );
 }
 
+/** 다른 창이 '이 문서를 새 창에서 열어라'고 한 것(`?open=<열쇠>`). */
+async function requestedFile(): Promise<{ key: string; name: string; bytes: Uint8Array } | null> {
+  const key = new URLSearchParams(window.location.search).get("open");
+  if (!isDocumentKey(key)) return null;
+  try {
+    return await platform.read(key) as { key: string; name: string; bytes: Uint8Array };
+  } catch (error) {
+    platform.notify(`열지 못했습니다: ${error instanceof Error ? error.message : String(error)}`, null);
+    return null;
+  }
+}
+
 function applyLink(raw: string): void {
   for (const action of parseMadiUrl(raw)) {
     switch (action.kind) {
@@ -76,7 +94,7 @@ async function boot(): Promise<void> {
       "Chrome 또는 Edge에서 엽니다(ChromeOS의 Chrome은 됩니다).",
     );
   }
-  await host.start(await launchedFile());
+  await host.start((await launchedFile()) ?? (await requestedFile()));
 
   const link = new URLSearchParams(window.location.search).get("madi");
   if (link !== null) applyLink(link);

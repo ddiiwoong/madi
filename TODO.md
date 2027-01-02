@@ -2048,7 +2048,7 @@ Swift on Windows에서 그대로 컴파일될 것으로 **예상**된다(확인 
 되는 것: 편집기 전부(라이브 프리뷰·표·문법 색·Mermaid·KaTeX·테마·한글 입력), 열기·저장·다른
 이름으로 저장·다시 읽기(File System Access), 파일 앱에서 두 번 눌러 열기(`file_handlers`),
 최근 문서(핸들을 IndexedDB에), 오프라인(서비스 워커), 끌어다 놓기, `web+madi://` 링크,
-인쇄 창으로 PDF. `make chromeos` · `make chromeos-test`(시험 31개 + 형 검사). 서버 없이 설치하는
+인쇄 창으로 PDF. `make chromeos` · `make chromeos-test`(시험 37개 + 형 검사). 서버 없이 설치하는
 확장 프로그램 판(`chromeos/dist-extension/`, `.build/madi-chromeos.zip`)도 같이 나온다 — 설치 순서는
 `chromeos/README.md`.
 

@@ -67,7 +67,13 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 if (!html.includes(csp)) throw new Error("index.html의 CSP가 예상과 다르다 — 고치기 전에 확인이 필요하다");
 html = html.replace(csp, `${csp}; worker-src 'self'; connect-src 'self'; manifest-src 'self'`);
 
+// 메뉴 막대의 모양 — 편집기의 style.css 뒤에 싣는다.
+const styleTag = '<link rel="stylesheet" href="style.css">';
+if (html.split(styleTag).length !== 2) throw new Error("index.html에서 스타일 태그를 하나만 찾지 못했다");
+html = html.replace(styleTag, `${styleTag}\n<link rel="stylesheet" href="menu.css">`);
+
 await writeFile(htmlPath, html);
+await cp(path.join(root, "menu.css"), path.join(dist, "menu.css"));
 
 // 4. 매니페스트 · 아이콘.
 await cp(path.join(root, "manifest.webmanifest"), path.join(dist, "manifest.webmanifest"));
@@ -83,6 +89,7 @@ const shell = [
   "./",
   "index.html",
   "style.css",
+  "menu.css",
   "main.js",
   "host.js",
   "manifest.webmanifest",
