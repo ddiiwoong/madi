@@ -17,9 +17,9 @@ test("이름에 슬래시 · 물음표가 있어도 번호가 섞이지 않는�
 });
 
 test("열쇠가 아닌 것", () => {
-  for (const value of ["C:/Users/a.md", "/Users/a.md", "", null]) {
+  for (const value of ["C:/Users/someone/a.md", "/Users/someone/a.md", "", null]) {
     assert.equal(isDocumentKey(value), false, `${String(value)}는 열쇠가 아니다`);
   }
-  assert.equal(nameFromKey("/Users/a.md"), null);
-  assert.equal(idFromKey("/Users/a.md"), null);
+  assert.equal(nameFromKey("/Users/someone/a.md"), null);
+  assert.equal(idFromKey("/Users/someone/a.md"), null);
 });
