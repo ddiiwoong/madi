@@ -11,8 +11,24 @@ import { parseMadiUrl } from "./url.ts";
 
 const platform = browserPlatform();
 const menuBar = installMenuBar(platform.readSettings(), (command, arg) => host.run(command, arg));
+/**
+ * '따라 보기'(`.log`)는 읽기 전용이라 글이 초점을 받지 못하고, 그러면 편집기의 단축키가 하나도 듣지 않는다(`Ctrl+O`도,
+ * 끄는 `Ctrl+Alt+L`도). 초점을 받을 수 있게만 해 둔다 — 여전히 고칠 수는 없다.
+ */
+function keepShortcuts(follow: boolean): void {
+  const content = document.querySelector<HTMLElement>(".cm-content");
+  if (!content) return;
+  if (!follow) {
+    content.removeAttribute("tabindex");
+    return;
+  }
+  content.tabIndex = 0;
+  if (document.activeElement === document.body) content.focus({ preventScroll: true });
+}
+
 const bridge = installBridge(
   (message) => {
+    if (message.type === "state") keepShortcuts(message.follow);
     menuBar.observe(message);
     host.handle(message);
   },

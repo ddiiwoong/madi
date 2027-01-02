@@ -93,11 +93,19 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
     return error instanceof Error ? error.message : String(error);
   }
 
+  /** 앞선 쓰기 — 브라우저는 늦게 닫힌 쓰기가 남으므로, 겹쳐 쓰면 옛 내용이 새 내용을 덮는다. */
+  let writing: Promise<unknown> = Promise.resolve();
+
   async function doSave(bytes: Uint8Array, autosave: boolean): Promise<void> {
-    if (current.key === null) return; // 편집기가 경로 없는 문서에서는 `saveAs`를 보낸다 — 여기 오면 안 된다.
+    const target = current;
+    const { key } = target;
+    if (key === null) return; // 편집기가 경로 없는 문서에서는 `saveAs`를 보낸다 — 여기 오면 안 된다.
+    const turn = writing.then(() => platform.write(key, bytes));
+    writing = turn.catch(() => undefined);
     try {
-      await platform.write(current.key, bytes);
-      send({ type: "saved", path: current.key, name: current.name });
+      await turn;
+      // 쓰는 동안 다른 문서를 열었으면 답하지 않는다 — 편집기가 앞 문서의 저장을 새 문서의 것으로 읽는다.
+      if (current.key === key) send({ type: "saved", path: key, name: target.name });
     } catch (error) {
       // 자동 저장의 실패도 알린다 — 조용히 삼키면 '저장됐다'고 읽히고, 권한이 풀린 핸들이 바로 그 경우다.
       send({ type: "saveFailed", message: autosave ? `자동 저장: ${fail(error)}` : fail(error) });
@@ -198,7 +206,8 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
         break;
       case "state":
         dirty = message.dirty;
-        platform.setTitle(`${message.dirty ? "• " : ""}${message.name}`);
+        // 이름 옆의 작은 표시(Windows판의 제목 막대) — EUC-KR은 저장하면 UTF-8이 되므로 알려야 한다.
+        platform.setTitle(`${message.dirty ? "• " : ""}${[message.name, ...message.notes].join(" · ")}`);
         platform.setDirty(message.dirty);
         current = { key: message.path, name: message.name };
         break;

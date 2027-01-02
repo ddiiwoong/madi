@@ -6,6 +6,7 @@
 import type { EditorMessage, HostMessage } from "../../windows/editor/src/bridge.ts";
 import type { Platform } from "./host.ts";
 import * as files from "./files.ts";
+import { holdUntilReady } from "./ready.ts";
 
 export interface Bridge {
   /** 껍데기 → 편집기. */
@@ -17,10 +18,16 @@ export function installBridge(
   dropped: (id: number, files: File[]) => void,
 ): Bridge {
   const listeners = new Set<(event: MessageEvent) => void>();
+  const outbox = holdUntilReady<HostMessage>((message) => {
+    // 편집기의 리스너가 하나이지만, 부르는 중에 늘어나도 안전하게 복사본으로 돈다.
+    for (const listener of [...listeners]) listener(new MessageEvent("message", { data: message }));
+  });
   window.chrome = {
     webview: {
       postMessage(message: unknown) {
-        receive(message as EditorMessage);
+        const received = message as EditorMessage;
+        if (received.type === "ready") outbox.ready();
+        receive(received);
       },
       // 끌어다 놓은 파일 — WebView2는 경로를 주지만 브라우저는 `File`을 준다. 바이트는 여기서 읽는다.
       postMessageWithAdditionalObjects(message: unknown, objects: ArrayLike<unknown>) {
@@ -33,10 +40,7 @@ export function installBridge(
     },
   };
   return {
-    send(message) {
-      // 편집기의 리스너가 하나이지만, 부르는 중에 늘어나도 안전하게 복사본으로 돈다.
-      for (const listener of [...listeners]) listener(new MessageEvent("message", { data: message }));
-    },
+    send: (message) => outbox.send(message),
   };
 }
 
