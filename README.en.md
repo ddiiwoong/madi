@@ -37,8 +37,8 @@ How to build, test and contribute: [docs/building.md](docs/building.md) (Korean)
 > `brew install --cask ddiiwoong/tap/madi`. You can also build it yourself (`make build` signs
 > ad-hoc, so that copy runs only on the Mac that built it). Changes are in
 > [CHANGELOG.md](CHANGELOG.md) and the release steps in [releasing](docs/releasing.md) (both Korean).
-> **Windows**: the same release carries `Madi-<version>-windows-x64-setup.exe` — see
-> [the Windows notes](windows/README.md) (Korean).
+> **Windows**: run `winget install ddiiwoong.Madi`, or take `Madi-<version>-windows-x64-setup.exe`
+> from the same release — see [the Windows notes](windows/README.md) (Korean).
 
 > **The interface is in English and Korean.** Madi follows the system language; you can also
 > pick one in Settings ▸ General ▸ Language (it applies the next time you open Madi). The

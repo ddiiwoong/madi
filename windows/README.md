@@ -404,10 +404,18 @@ WACK 보고서), `Madi-windows-x64`(풀어서 `Madi.exe`), `smoke`.
 
 ### winget — `winget/`
 
-이 설치 파일을 `winget install ddiiwoong.Madi`로 깔 수 있게 하는 매니페스트가 `winget/<판>/`에 있다. `make winget`이 판 번호와
-릴리스의 SHA-256을 읽어 만들고, `.github/workflows/winget.yml`이 `winget validate` 뒤에 그 매니페스트로 실제로 깔아 자리 ·
-제거 항목 · `winget list` · 지우기까지 본다. 매니페스트는 `microsoft/winget-pkgs`에 PR로 내고, 받아들여진 뒤부터 그 명령이 된다 —
-내는 순서와 각 칸을 그렇게 적은 까닭은 `winget/README.md`.
+```powershell
+winget install ddiiwoong.Madi     # 설치(사용자별, 관리자 권한 없이)
+winget upgrade ddiiwoong.Madi     # 판 올리기
+winget uninstall ddiiwoong.Madi   # 지우기
+```
+
+winget 목록의 판은 새 릴리스보다 늦을 수 있다. 0.1.7부터는 마디가 스스로 새 판을 받는다(위 '새 판 확인과 업데이트').
+
+매니페스트는 `winget/<판>/`에 있다. `make winget`이 판 번호와 릴리스의 SHA-256을 읽어 만들고,
+`.github/workflows/winget.yml`이 `winget validate` 뒤에 그 매니페스트로 실제로 깔아 자리 · 제거 항목 · `winget list` ·
+지우기까지 본다. 새 판은 `microsoft/winget-pkgs`에 PR로 낸다 — 내는 순서, 게시를 확인하는 방법, 각 칸을 그렇게 적은 까닭은
+`winget/README.md`.
 
 ## 단계
 
@@ -418,6 +426,6 @@ WACK 보고서), `Madi-windows-x64`(풀어서 `Madi.exe`), `smoke`.
 | 2 | 표, 체크박스, 다이어그램 · 수식, 그림, 메타데이터 카드, 테마(어두운 테마) · 글꼴 · 글자 크기, 빠른 열기 · 명령 팔레트 | 끝 |
 | 3 | 코드 블록 색, PDF · 프린트, `madi://`, 파일 연결 · 한 번만 켜기, 새 판 확인, LLM 키(macOS판처럼 확인까지), 설치 파일 | 끝 |
 | 4 | 받아서 확인하고 끌 때 설치하는 업데이트(위 '새 판 확인과 업데이트') | 끝 — 서명은 인증서를 정한 뒤 |
-| winget | 매니페스트(`winget/`) · 만드는 스크립트 · CI의 설치 · 지우기 확인 · 릴리스 순서 | 저장소 쪽 끝 — winget-pkgs PR 머지는 사람(CLA) |
+| winget | 매니페스트(`winget/`) · 만드는 스크립트 · CI의 설치 · 지우기 확인 · 릴리스 순서 | 끝 — winget-pkgs에 등록. 판마다 PR을 낸다 |
 | Store | MSIX 꾸러미 · 아이콘 · Store판의 다른 점(업데이트는 Store가) · 제출 안내 · 개인정보처리방침(`PRIVACY.md`) | 꾸러미 준비 끝 — 계정 · 이름 예약 · 제출은 사람 |
 | 번역 | Bergamot(wasm) · 한국어 ↔ 영어 · 모델은 처음 번역할 때 받기(0.1.8) · 원문·번역 나란히 보기(옆 창, 위 '번역 — 기기 안에서'). Edge 내장 번역은 사람의 PC에서도 모든 쌍이 쓸 수 없어 고르지 않았다 | 끝 — 언어 늘리기는 뒤 |
