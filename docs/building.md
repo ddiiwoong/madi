@@ -27,6 +27,8 @@ make screenshots   # README 그림을 실제 편집기로 다시 그림 (docs/im
 make icon          # 앱 아이콘을 다시 그림 (scripts/icon → Sources/Madi/Resources/AppIcon.icns)
 make clean       # .build와 생성된 .xcodeproj 삭제
 make open-log    # 마지막 빌드 로그 꼬리
+make chromeos       # 크롬북판 — 확장 프로그램 폴더와 .build/madi-chromeos.zip (chromeos/README.md)
+make chromeos-test  # 크롬북판의 시험(Node) + 형 검사. 둘 다 windows/editor에서 npm ci를 먼저 합니다
 ```
 
 ### `make public-check`가 보는 것

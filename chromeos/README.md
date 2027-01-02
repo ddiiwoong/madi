@@ -1,7 +1,9 @@
 # 마디 크롬북판 (1단계)
 
-크롬북(ChromeOS)에서 쓰는 마디입니다. **설치해서 쓰는 웹 앱(PWA)** 이고, 정적 파일 한 벌이라 아무 정적 호스팅에나
-올라갑니다.
+크롬북(ChromeOS)에서 쓰는 마디입니다. **압축해제된 확장 프로그램**으로 설치하고, 설치 묶음은
+[GitHub 릴리스](https://github.com/ddiiwoong/madi/releases?q=chromeos&expanded=true)에 있습니다
+([설치 방법](#크롬북에-직접-설치하기-서버-없음)). 같은 소스를 웹 앱(PWA)으로도 묶을 수 있지만 공개 주소에는 올리지
+않습니다.
 
 새 앱이 아닙니다 — **편집기는 Windows판의 것을 그대로 씁니다**(`windows/editor`, TypeScript + CodeMirror 6).
 Windows판은 편집기를 WebView2 안에서 돌리고 파일 · 창 일만 C# 껍데기(`windows/Madi.Windows`)에 맡기는데, 여기서는

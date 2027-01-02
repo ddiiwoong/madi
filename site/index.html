@@ -33,7 +33,7 @@
   "url": "https://ddiiwoong.github.io/madi/",
   "image": "https://ddiiwoong.github.io/madi/icon.png",
   "applicationCategory": "DeveloperApplication",
-  "operatingSystem": "macOS 14+, Windows 10, Windows 11",
+  "operatingSystem": "macOS 14+, Windows 10, Windows 11, ChromeOS",
   "license": "https://opensource.org/licenses/MIT",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "downloadUrl": "https://github.com/ddiiwoong/madi/releases/latest"
@@ -78,7 +78,7 @@
       <code class="cmd" id="winget-cmd">winget install ddiiwoong.Madi</code>
       <button class="copy-btn" type="button" data-copy="winget-cmd" data-copied="복사됨" hidden>복사</button>
     </div>
-    <p class="small">공개 릴리스라 로그인 없이 받습니다. macOS판은 Developer ID로 서명하고 Apple 공증을 마쳤습니다.</p>
+    <p class="small">공개 릴리스라 로그인 없이 받습니다. macOS판은 Developer ID로 서명하고 Apple 공증을 마쳤습니다. 크롬북은 <a href="#chromebook">직접 설치하는 판</a>이 있습니다.</p>
     <figure class="showcase">
       <img class="shot" src="images/macos-live-preview.png" width="1440" height="1497"
            alt="마디 편집기. 캐럿이 있는 둘째 줄만 별표와 백틱이 흐리게 보이고, 나머지 줄은 제목 · 체크 상자 · 인용 막대 · 격자로 그린 표 · 색을 칠한 코드 블록으로 그려져 있다">
@@ -276,6 +276,9 @@
         <tr><td>업데이트</td><td>하루 한 번 새 판을 확인하고, 받아 두었다가 마디를 끌 때 바꿔 넣습니다.</td><td>하루 한 번 새 판을 확인하고, 받아 두었다가 마디를 끌 때 설치합니다(0.1.7부터).</td></tr>
         <tr><td>서명</td><td>Developer ID 서명 · Apple 공증 — 처음 열 때 경고가 없습니다.</td><td>설치 파일에 아직 서명이 없어 처음 실행하면 SmartScreen이 "Windows의 PC 보호"를 띄웁니다. <code>추가 정보</code> ▸ <code>실행</code>을 누릅니다.</td></tr>
       </table>
+    </div>
+    <div class="note" id="chromebook">
+      <strong>크롬북(ChromeOS)</strong>은 확장 프로그램으로 직접 설치합니다. <a href="https://github.com/ddiiwoong/madi/releases?q=chromeos&amp;expanded=true">크롬북 릴리스</a>에서 <code>madi-chromeos.zip</code>을 받아 파일 앱에서 풀고, <code>chrome://extensions</code>의 <code>개발자 모드</code>를 켠 뒤 <code>압축해제된 확장 프로그램을 로드합니다</code>로 그 폴더를 고릅니다. 문서 옆 그림 · 번역 · 자동 업데이트는 없고, 바깥에서 바뀐 파일은 알리지 않고 덮어씁니다. <a href="https://github.com/ddiiwoong/madi/blob/master/chromeos/README.md">크롬북판 안내</a>
     </div>
     <div class="note">
       <strong>문서는 밖으로 나가지 않습니다.</strong> 마디가 스스로 보내는 요청은 새 판 확인과 새 판 받기(둘 다 GitHub)뿐이고 설정에서 끌 수 있습니다. Windows판은 번역을 처음 할 때 묻고 번역 모델을 GitHub에서 받습니다 — 번역할 문서는 보내지 않습니다. 문서에 적힌 원격 그림도 설정에서 켜기 전에는 받지 않습니다.

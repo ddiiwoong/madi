@@ -2038,19 +2038,18 @@ Swift on Windows에서 그대로 컴파일될 것으로 **예상**된다(확인 
 
 ### 크롬북 (ChromeOS) — 1단계가 들어갔다
 
-`chromeos/`. 설치해서 쓰는 웹 앱(PWA)이고, **편집기는 Windows판의 것을 그대로 쓴다**
+`chromeos/`. 2027-01-02에 **0.1.13.1을 GitHub 릴리스로 냈다**(`chromeos-v0.1.13.1`, pre-release · 확장 프로그램 설치 묶음 —
+절차는 `docs/releasing.md`의 '크롬북판 내기'). **편집기는 Windows판의 것을 그대로 쓴다**
 (`windows/editor`) — 편집기 쪽 파일은 한 줄도 고치지 않았다. Windows판이 편집기를 WebView2에
 두고 파일·창 일만 C# 껍데기에 맡기는 구조라, 그 껍데기 자리에 브라우저를 넣는 것으로 끝났다.
 `window.chrome.webview`를 만들어 주는 다리가 `chromeos/src/platform.ts`이고, 무엇에 무엇으로
 답하는지는 `chromeos/src/host.ts`에 있다. 자세한 것(되는 것·안 되는 것·확인한 것)은
 `chromeos/README.md`.
 
-되는 것: 편집기 전부(라이브 프리뷰·표·문법 색·Mermaid·KaTeX·테마·한글 입력), 열기·저장·다른
-이름으로 저장·다시 읽기(File System Access), 파일 앱에서 두 번 눌러 열기(`file_handlers`),
-최근 문서(핸들을 IndexedDB에), 오프라인(서비스 워커), 끌어다 놓기, `web+madi://` 링크,
-인쇄 창으로 PDF. `make chromeos` · `make chromeos-test`(시험 37개 + 형 검사). 서버 없이 설치하는
-확장 프로그램 판(`chromeos/dist-extension/`, `.build/madi-chromeos.zip`)도 같이 나온다 — 설치 순서는
-`chromeos/README.md`.
+되는 것: 편집기 전부(라이브 프리뷰·표·문법 색·Mermaid·KaTeX·테마·한글 입력), 메뉴 막대, 열기·저장·다른
+이름으로 저장(File System Access), 파일 앱에서 두 번 눌러 열기(`file_handlers`), 최근 문서(핸들을
+IndexedDB에), 끌어다 놓기, 인쇄 창으로 PDF. 웹 앱 판에는 오프라인(서비스 워커)과 `web+madi://` 링크도 있다.
+`make chromeos` · `make chromeos-test`. 설치 순서는 `chromeos/README.md`.
 
 - [ ] **크롬북 실기 확인.** 파일 앱 연결(`file_handlers`), 열기 · 저장 창, 단축키는 크롬북에서만 볼 수 있다.
 - [ ] **Google Drive 저장.** 설계는 `docs/chromeos-drive-design.md`. 0단계(실기 확인) → 다른 기기의 변경 덮지 않기 →
