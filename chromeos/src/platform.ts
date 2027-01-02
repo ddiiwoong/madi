@@ -88,6 +88,14 @@ export function browserPlatform(): BrowserPlatform {
       dirty = value;
     },
     dirty: () => dirty,
+    updateNotice() {
+      return window.location.protocol === "chrome-extension:"
+        ? {
+            message: "직접 설치한 판은 스스로 새 판을 받지 않습니다.",
+            recovery: "폴더를 새 묶음으로 바꾼 뒤 확장 프로그램 화면에서 새로고침합니다.",
+          }
+        : { message: "설치한 웹 앱은 스스로 새 판을 받습니다.", recovery: "창을 닫았다 열면 새 판으로 뜹니다." };
+    },
     notify(message, recovery) {
       // 껍데기의 알림창 자리 — 브라우저에는 그 창이 없으므로 편집기의 토스트로 되돌려 보낸다.
       const text = recovery === null ? message : `${message} ${recovery}`;

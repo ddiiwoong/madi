@@ -41,6 +41,7 @@ function harness(overrides: Partial<Platform> = {}) {
     setDirty: (dirty) => calls.push(`dirty:${String(dirty)}`),
     notify: (message) => calls.push(`notify:${message}`),
     close: () => true,
+    updateNotice: () => ({ message: "새 판 안내", recovery: "방법" }),
     ...overrides,
   };
   const host = createHost(platform, (message) => sent.push(message));

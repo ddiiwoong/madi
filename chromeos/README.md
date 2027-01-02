@@ -30,8 +30,8 @@ windows/editor/src  ────────────────────
 ## 만들고 띄우기
 
 ```sh
-make chromeos            # windows/editor 빌드를 돌리고 chromeos/dist/ 를 만든다
-make chromeos-test       # 시험 26개(Node) + 형 검사
+make chromeos            # chromeos/dist/(웹 앱) · dist-extension/(확장 프로그램) · .build/madi-chromeos.zip
+make chromeos-test       # 시험 31개(Node) + 형 검사
 python3 -m http.server 4178 --bind 127.0.0.1 --directory chromeos/dist
 ```
 
@@ -42,6 +42,20 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory chromeos/dist
 > 저장소가 공개인 한 Pages에는 접근 제한을 걸 수 없기 때문이다. 쓸 수 있는 길은 **tailnet 전용 주소**
 > (`tailscale serve`, 퍼널이 아니다)나 크롬북 자신의 **localhost**뿐이다. 이 결정을 모르고 `.github/workflows/pages.yml`에
 > 다시 `/app/`을 넣지 말 것.
+
+## 크롬북에 직접 설치하기 (서버 없음)
+
+웹 주소를 두지 않고 **압축해제된 확장 프로그램**으로 설치합니다.
+
+1. `madi-chromeos.zip`을 크롬북의 파일 앱에서 `내 파일`의 폴더에 풉니다(압축 파일을 두 손가락으로 눌러 전체 압축
+   해제). **푼 폴더는 지우거나 옮기지 않습니다** — Chrome이 그 폴더에서 바로 읽습니다.
+2. `chrome://extensions`에서 오른쪽 위 **개발자 모드**를 켭니다(ChromeOS의 개발자 모드와는 다른 것입니다).
+3. **압축해제된 확장 프로그램을 로드합니다**를 눌러 그 폴더를 고릅니다.
+4. 도구 막대의 퍼즐 아이콘에서 마디를 고정합니다. 아이콘을 누르면 편집기가 창으로 열립니다.
+5. 파일 앱에서 `.md` 파일을 두 손가락으로 눌러 **연결 프로그램**에서 마디를 고릅니다.
+
+런처에는 나타나지 않습니다(확장 프로그램이라서). 새 판은 폴더 내용을 새 묶음으로 바꾼 뒤 확장 프로그램 화면에서
+새로고침합니다. 회사 · 학교가 관리하는 크롬북은 개발자 모드가 막혀 있을 수 있습니다.
 
 ## 1단계에서 되는 것
 
@@ -84,4 +98,7 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory chromeos/dist
 
 **확인하지 못한 것**: 열기 · 저장 창은 사람이 눌러야 열리고 브라우저가 자동화를 막으므로, 실제 파일을 고르는 길은
 자동 시험으로 보지 못했습니다. 껍데기 쪽 판단(무엇에 무엇으로 답하는가, 취소와 실패를 가리는가, 저장한 뒤 그 자리가
-이 문서의 자리가 되는가)은 가짜 플랫폼으로 26개 시험이 덮습니다.
+이 문서의 자리가 되는가)은 가짜 플랫폼으로 시험이 덮습니다.
+
+확장 프로그램 판은 Mac의 Chrome에 압축해제로 올려 편집기 · Mermaid · 수식이 그려지고 도구 막대 동작이 창을 여는 것을
+확인했습니다. **파일 앱 연결(`file_handlers`)은 ChromeOS에만 있는 기능이라 크롬북에서만 확인할 수 있습니다.**

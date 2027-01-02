@@ -43,6 +43,8 @@ export interface Platform {
   notify(message: string, recovery: string | null): void;
   /** 창 닫기. 브라우저가 거절할 수 있다(스크립트가 연 창이 아니면) — 그러면 false. */
   close(): boolean;
+  /** '업데이트 확인'에 할 말 — 새 판이 오는 길이 설치 방식마다 다르다. */
+  updateNotice(): { message: string; recovery: string };
 }
 
 export interface Host {
@@ -156,9 +158,11 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
             outputId += 1;
             send({ type: "output", action: "begin", id: outputId });
             break;
-          case "checkForUpdates":
-            platform.notify("설치한 웹 앱은 스스로 새 판을 받습니다.", "창을 닫았다 열면 새 판으로 뜹니다.");
+          case "checkForUpdates": {
+            const notice = platform.updateNotice();
+            platform.notify(notice.message, notice.recovery);
             break;
+          }
           case "menu":
             break; // 메뉴 막대는 껍데기(WPF)의 것이다 — 브라우저 창에는 없다.
         }

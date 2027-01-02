@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "마디 (Madi)",
+  "version": "0.0.0",
+  "description": "보는 화면에서 바로 고치는 마크다운 편집기",
+  "minimum_chrome_version": "120",
+  "icons": { "128": "icons/icon-192.png", "512": "icons/icon-512.png" },
+  "action": { "default_title": "마디 열기", "default_icon": { "192": "icons/icon-192.png" } },
+  "background": { "service_worker": "background.js" },
+  "file_handlers": [
+    {
+      "action": "/index.html",
+      "name": "마디",
+      "accept": {
+        "text/markdown": [".md", ".markdown", ".mdown", ".mkd"],
+        "text/plain": [".txt", ".log"]
+      },
+      "launch_type": "multiple-clients"
+    }
+  ]
+}

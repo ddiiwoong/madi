@@ -4,15 +4,8 @@
 import { createHost } from "./host.ts";
 import { browserPlatform, installBridge } from "./platform.ts";
 import { fileFromHandle, supported } from "./files.ts";
+import { watchLaunches, type LaunchQueue } from "./launch.ts";
 import { parseMadiUrl } from "./url.ts";
-
-interface LaunchParams {
-  files: FileSystemFileHandle[];
-}
-
-interface LaunchQueue {
-  setConsumer(consumer: (params: LaunchParams) => void): void;
-}
 
 const platform = browserPlatform();
 const bridge = installBridge(
@@ -46,26 +39,18 @@ async function droppedFiles(id: number, dropped: File[]): Promise<void> {
 
 /** 파일 앱에서 연 파일(파일 연결) — 창이 뜨기 전에 큐에 들어와 있을 수 있어 가장 먼저 건다. */
 function launchedFile(): Promise<{ key: string; name: string; bytes: Uint8Array } | null> {
-  const queue = (window as unknown as { launchQueue?: LaunchQueue }).launchQueue;
-  if (!queue) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    let settled = false;
-    queue.setConsumer((params) => {
-      const [handle] = params.files;
-      if (!handle || settled) return;
-      settled = true;
-      void fileFromHandle(handle)
-        .then(resolve)
-        .catch(() => resolve(null));
-    });
-    // 큐가 비어 있으면 소비자는 불리지 않는다 — 기다리지 않고 빈 문서로 간다.
-    window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve(null);
+  return watchLaunches(
+    (window as unknown as { launchQueue?: LaunchQueue }).launchQueue,
+    fileFromHandle,
+    (file) => {
+      if (platform.dirty()) {
+        platform.notify("저장하지 않고 고친 것이 있어 열지 않았습니다.", "저장한 뒤에 다시 여십시오.");
+      } else {
+        host.openFile(file);
       }
-    }, 150);
-  });
+    },
+    (error) => platform.notify(`열지 못했습니다: ${error instanceof Error ? error.message : String(error)}`, null),
+  );
 }
 
 function applyLink(raw: string): void {
@@ -103,7 +88,8 @@ async function boot(): Promise<void> {
   });
 
   // 오프라인으로도 뜨게(설치한 앱은 네트워크 없이 열려야 한다). 실패해도 앱은 그대로 돈다.
-  if ("serviceWorker" in navigator) {
+  // 확장 프로그램으로 설치한 판은 파일이 이미 기기에 있다 — 등록할 것이 없다.
+  if (window.location.protocol !== "chrome-extension:" && "serviceWorker" in navigator) {
     void navigator.serviceWorker.register("sw.js").catch(() => undefined);
   }
 }
