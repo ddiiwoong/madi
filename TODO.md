@@ -2053,6 +2053,8 @@ Swift on Windows에서 그대로 컴파일될 것으로 **예상**된다(확인 
 `chromeos/README.md`.
 
 - [ ] **크롬북 실기 확인.** 파일 앱 연결(`file_handlers`), 열기 · 저장 창, 단축키는 크롬북에서만 볼 수 있다.
+- [ ] **Google Drive 저장.** 설계는 `docs/chromeos-drive-design.md`. 0단계(실기 확인) → 다른 기기의 변경 덮지 않기 →
+      저장 자리 기억 → 작업 폴더(그림).
 
 - [ ] **문서 옆의 그림.** 1단계의 가장 큰 구멍이다. 파일 핸들에서 부모 폴더로 거슬러 갈 수
       없어 `![](img/a.png)`를 그리지 못한다. `showDirectoryPicker()`로 폴더를 받는 설계로
