@@ -103,6 +103,26 @@ security find-identity -v -p codesigning | grep "Developer ID Application"
 태그가 이미 있는 판은 스크립트가 만들지 않습니다. 같은 판 번호로 다른 바이너리가 두 번 나가는
 일을 막기 위해서입니다.
 
+## 크롬북판 내기
+
+크롬북판은 Mac · Windows와 **따로** 냅니다. 태그는 `chromeos-vX.Y.Z.N`이고 반드시 **pre-release**로 올립니다. 정식
+릴리스로 올리면 `releases/latest`가 이 판이 되어, Mac · Windows의 새 판 확인과 소개 페이지의 받기 단추가 설치 파일이
+없는 판을 가리킵니다.
+
+1. 판 번호 `X.Y.Z`는 Windows판의 것이고, `N`은 `chromeos/build.mjs`의 `chromeosRevision`입니다. 고쳐서 머지합니다.
+2. 머지한 master에서 `make chromeos-test && make chromeos`를 돌립니다.
+3. 올립니다.
+
+   ```sh
+   cd .build && shasum -a 256 madi-chromeos.zip > madi-chromeos.zip.sha256
+   gh release create chromeos-vX.Y.Z.N madi-chromeos.zip madi-chromeos.zip.sha256 \
+     --target <머지 커밋> --prerelease --latest=false \
+     --title "마디 크롬북판 X.Y.Z.N" --notes-file <릴리스 노트>
+   gh api repos/ddiiwoong/madi/releases/latest --jq .tag_name   # vX.Y.Z 그대로여야 합니다
+   ```
+
+이 판은 스스로 업데이트하지 않습니다. 설치 방법은 [`chromeos/README.md`](../chromeos/README.md)에 있습니다.
+
 ## `make release`가 하는 일
 
 | 단계 | 하는 일 | 멈추는 경우 |

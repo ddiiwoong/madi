@@ -143,16 +143,19 @@ for (const text of webOnly) {
 }
 await writeFile(path.join(extension, "index.html"), page);
 
-// 판 번호는 Windows판의 것을 따른다 — 편집기가 같다.
+// 판 번호는 Windows판의 것(편집기가 같다) 뒤에 크롬북판만의 번호를 붙인다 — 껍데기만 고쳐 다시 낼 때 이 번호를 올리고,
+// 앱의 판이 오르면 1로 되돌린다.
+const chromeosRevision = 1;
 const project = await readFile(path.join(repo, "windows", "Madi.Windows", "Madi.Windows.csproj"), "utf8");
-const appVersion = project.match(/<Version>(\d+(?:\.\d+){0,3})<\/Version>/)?.[1];
+const appVersion = project.match(/<Version>(\d+\.\d+\.\d+)<\/Version>/)?.[1];
 if (!appVersion) throw new Error("Madi.Windows.csproj에서 판 번호를 읽지 못했다");
+const extensionVersion = `${appVersion}.${chromeosRevision}`;
 const extensionManifest = JSON.parse(await readFile(path.join(root, "extension", "manifest.json"), "utf8"));
-extensionManifest.version = appVersion;
+extensionManifest.version = extensionVersion;
 await writeFile(path.join(extension, "manifest.json"), `${JSON.stringify(extensionManifest, null, 2)}\n`);
 await cp(path.join(root, "extension", "background.js"), path.join(extension, "background.js"));
 
 // `_`로 시작하는 이름이 하나라도 있으면 Chrome이 폴더를 불러오지 않는다.
 const reserved = (await readdir(extension, { recursive: true })).filter((name) => path.basename(name).startsWith("_"));
 if (reserved.length > 0) throw new Error(`확장에 넣을 수 없는 이름: ${reserved.join(", ")}`);
-console.log(`dist-extension/ · 판 ${appVersion}`);
+console.log(`dist-extension/ · 판 ${extensionVersion}`);
