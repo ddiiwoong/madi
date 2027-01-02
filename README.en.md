@@ -39,6 +39,10 @@ How to build, test and contribute: [docs/building.md](docs/building.md) (Korean)
 > [CHANGELOG.md](CHANGELOG.md) and the release steps in [releasing](docs/releasing.md) (both Korean).
 > **Windows**: run `winget install ddiiwoong.Madi`, or take `Madi-<version>-windows-x64-setup.exe`
 > from the same release — see [the Windows notes](windows/README.md) (Korean).
+> **Chromebook** (Korean interface): download `madi-chromeos.zip` from the
+> [Chromebook release](https://github.com/ddiiwoong/madi/releases?q=chromeos&expanded=true), unzip it and load the
+> folder in `chrome://extensions` with Developer mode on. It doesn't update itself — see
+> [the ChromeOS notes](chromeos/README.md) (Korean).
 
 > **The interface is in English and Korean.** Madi follows the system language; you can also
 > pick one in Settings ▸ General ▸ Language (it applies the next time you open Madi). The

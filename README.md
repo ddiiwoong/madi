@@ -38,6 +38,9 @@ AppKit · Swift 6 · **Swift 의존성 없음**. 패키지 매니저도, 두 번
 > [릴리스하기](docs/releasing.md).
 > **Windows판**은 `winget install ddiiwoong.Madi`로 깔거나 같은 릴리스의 `Madi-<판>-windows-x64-setup.exe`를
 > 받습니다 — [Windows판 안내](windows/README.md).
+> **크롬북판**은 [크롬북 릴리스](https://github.com/ddiiwoong/madi/releases?q=chromeos&expanded=true)의
+> `madi-chromeos.zip`을 받아 풀고 `chrome://extensions`의 개발자 모드에서 불러옵니다. 스스로 업데이트하지
+> 않습니다 — [크롬북판 안내](chromeos/README.md).
 
 ## 왜 하나 더 만들었나
 
