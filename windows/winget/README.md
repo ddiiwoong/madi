@@ -13,6 +13,16 @@
 | `make-manifests.py` | 위 넷을 만듭니다. 판마다 이것만 돌립니다 |
 | `test-make-manifests.py` | 그 스크립트가 거는 규칙을 결함을 되살려 봅니다 |
 
+## 쓰는 명령 (Windows)
+
+```powershell
+winget install ddiiwoong.Madi     # 설치(사용자별, 관리자 권한 없이)
+winget show ddiiwoong.Madi        # winget이 아는 판 확인
+winget upgrade ddiiwoong.Madi     # 판 올리기
+winget uninstall ddiiwoong.Madi   # 지우기
+winget source update              # 목록이 낡아 보일 때 먼저
+```
+
 ## 새 판
 
 ```sh
@@ -39,6 +49,14 @@ make winget VERSION=0.1.7   # 판을 손으로
    동의하지 않으면 봇이 `Needs-CLA` 딱지를 붙이고 머지되지 않습니다.
 5. 봇이 검증 파이프라인 열 단계를 돌립니다. 다 지나면 `Validation-Completed` 딱지가 붙고 자동으로 머지됩니다.
    실패하면 딱지 이름으로 [ValidationFailureGuide](https://github.com/microsoft/winget-pkgs/blob/master/doc/ValidationFailureGuide.md)를 봅니다.
+6. **머지가 게시는 아닙니다.** 머지 뒤에 게시 파이프라인이 돌아야 `Publish-Pipeline-Succeeded` 딱지가 붙고 winget이
+   받는 목록에 들어갑니다. 목록은 Mac에서도 볼 수 있습니다.
+
+   ```sh
+   curl -sSo source2.msix https://cdn.winget.microsoft.com/cache/source2.msix
+   unzip -p source2.msix Public/index.db > index.db
+   sqlite3 index.db "select id, latest_version from packages where id='ddiiwoong.Madi';"
+   ```
 
 ## 매니페스트가 왜 이렇게 생겼는가
 

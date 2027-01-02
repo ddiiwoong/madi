@@ -86,6 +86,7 @@ security find-identity -v -p codesigning | grep "Developer ID Application"
    `Update: ddiiwoong.Madi to X.Y.Z`). 저장소가 아주 크니 전체 clone은 하지 않습니다 — 자세한 것은
    [`windows/winget/README.md`](../windows/winget/README.md). `make release`도 릴리스 확인 스크립트도
    이 단계를 보지 않습니다. 빠뜨리면 `winget install ddiiwoong.Madi`는 그 앞 판을 계속 깝니다.
+   PR이 머지된 뒤 게시까지 됐는지는 같은 문서 「winget-pkgs에 내기」 6번의 명령으로 봅니다.
 
 8. Homebrew 탭([ddiiwoong/homebrew-tap](https://github.com/ddiiwoong/homebrew-tap))을 갱신합니다. Release를
    올린 **뒤에** 합니다 — cask가 가리키는 DMG 주소가 그때 생깁니다.

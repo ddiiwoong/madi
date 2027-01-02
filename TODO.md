@@ -123,8 +123,9 @@
   - **winget 매니페스트**(PR #30, `windows/winget/`, `make winget`, `.github/workflows/winget.yml`). CI에서 validate · 설치 · `winget list` ·
     지우기. winget-pkgs에 [#497656](https://github.com/microsoft/winget-pkgs/pull/497656)(0.1.6) — 검증 열 단계 통과, CLA 동의 대기.
   - 남은 것:
-    - [ ] winget-pkgs PR의 CLA 동의(사람만) → 머지되면 README · 소개 페이지에 `winget install ddiiwoong.Madi`. 그 뒤 판마다
-      `make winget VERSION=x` → winget-pkgs `Update: ddiiwoong.Madi to x`(`docs/releasing.md` 7번).
+    - [x] winget-pkgs 등록 — CLA 동의 뒤 0.1.7([#497656](https://github.com/microsoft/winget-pkgs/pull/497656))과
+      0.1.13([#524125](https://github.com/microsoft/winget-pkgs/pull/524125))이 머지됐다. README · 소개 페이지에
+      `winget install ddiiwoong.Madi`를 넣었다. 그 뒤 판마다 `make winget VERSION=x` → winget-pkgs PR(`docs/releasing.md` 7번).
     - [ ] Windows: `^`가 앞에 있는 문단의 각주 참조가 서식(HTML) 복사에서 `[^1]`로 남는다 — `markdownLanguage`의 위첨자 문법이
       `^2[^`를 `Superscript`로 읽어 `Link` 마디가 생기지 않는다(`x^2[^1]`, `$E=mc^2$[^1]`). 화면 · 보이는 대로 복사는 맞다.
     - [ ] Windows: 미리 보기가 이스케이프의 `\`를 숨기지 않는다(`\$100`, `\*`) — 복사(`copytext.ts` · `copyhtml.ts`)만 뗀다.

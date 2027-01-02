@@ -55,6 +55,10 @@
       <code class="cmd" id="brew-cmd">brew install --cask ddiiwoong/tap/madi</code>
       <button class="copy-btn" type="button" data-copy="brew-cmd" data-copied="Copied" hidden>Copy</button>
     </div>
+    <div class="install-line">
+      <code class="cmd" id="winget-cmd">winget install ddiiwoong.Madi</code>
+      <button class="copy-btn" type="button" data-copy="winget-cmd" data-copied="Copied" hidden>Copy</button>
+    </div>
     <p class="small">Public releases, no sign-in needed. The macOS app is signed with a Developer ID and notarized by Apple.</p>
     <figure class="showcase">
       <img class="shot" src="images/en/macos-live-preview.png" width="1440" height="1497"
@@ -200,7 +204,7 @@
     <div class="table-wrap">
       <table>
         <tr><th></th><th>macOS</th><th>Windows</th></tr>
-        <tr><td>Get it</td><td>Open the DMG from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a> and drag Madi into Applications. Or <code>brew install --cask ddiiwoong/tap/madi</code></td><td>Run <code>Madi-&lt;version&gt;-windows-x64-setup.exe</code> from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a>. It installs per user, without admin rights.</td></tr>
+        <tr><td>Get it</td><td>Open the DMG from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a> and drag Madi into Applications. Or <code>brew install --cask ddiiwoong/tap/madi</code></td><td>Run <code>Madi-&lt;version&gt;-windows-x64-setup.exe</code> from the <a href="https://github.com/ddiiwoong/madi/releases/latest">latest release</a>. It installs per user, without admin rights. Or <code>winget install ddiiwoong.Madi</code></td></tr>
         <tr><td>Needs</td><td>macOS 14 or later · Apple silicon and Intel (universal)</td><td>Windows 10 or 11, x64 (ARM64 PCs via x64 emulation) · Microsoft Edge WebView2 Runtime</td></tr>
         <tr><td>Updates</td><td>Checks once a day, downloads the new version and swaps it in when you quit Madi.</td><td>Checks once a day, downloads the new version and installs it when you quit Madi (from 0.1.7).</td></tr>
         <tr><td>Signing</td><td>Developer ID signed and notarized — no warning on first launch.</td><td>The installer isn't signed yet, so on first run SmartScreen shows "Windows protected your PC". Click <code>More info</code> ▸ <code>Run anyway</code>.</td></tr>

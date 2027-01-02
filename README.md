@@ -36,7 +36,8 @@ AppKit · Swift 6 · **Swift 의존성 없음**. 패키지 매니저도, 두 번
 > Homebrew로는 `brew install --cask ddiiwoong/tap/madi`입니다. 직접 빌드할 수도 있습니다(`make build`의
 > ad-hoc 서명은 빌드한 Mac에서만 돕니다). 바뀐 점은 [CHANGELOG.md](CHANGELOG.md), 내는 방법은
 > [릴리스하기](docs/releasing.md).
-> **Windows판**은 같은 릴리스의 `Madi-<판>-windows-x64-setup.exe`입니다 — [Windows판 안내](windows/README.md).
+> **Windows판**은 `winget install ddiiwoong.Madi`로 깔거나 같은 릴리스의 `Madi-<판>-windows-x64-setup.exe`를
+> 받습니다 — [Windows판 안내](windows/README.md).
 
 ## 왜 하나 더 만들었나
 
