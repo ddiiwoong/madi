@@ -8,6 +8,7 @@
 
 import type { EditorMessage, HostMessage } from "../../windows/editor/src/bridge.ts";
 import { base64ToBytes, bytesToBase64 } from "./bytes.ts";
+import { isDocumentKey } from "./keys.ts";
 
 export interface HostFile {
   /** 저장할 자리를 아는 문서의 열쇠(`keys.ts`). 저장한 적 없는 문서는 null. */
@@ -43,6 +44,10 @@ export interface Platform {
   notify(message: string, recovery: string | null): void;
   /** 창 닫기. 브라우저가 거절할 수 있다(스크립트가 연 창이 아니면) — 그러면 false. */
   close(): boolean;
+  /** 새 창 — `query`는 `""`(빈 문서)나 `?open=<열쇠>`. 못 열었으면 false. */
+  openWindow(query: string): boolean;
+  /** '업데이트 확인'에 할 말 — 새 판이 오는 길이 설치 방식마다 다르다. */
+  updateNotice(): { message: string; recovery: string };
 }
 
 export interface Host {
@@ -64,7 +69,21 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
   let printing = false;
   let outputId = 0;
 
+  /** 저장하지 않고 고친 것이 있는가 — 편집기의 `state`가 알려 준다. */
+  let dirty = false;
+
+  /** 다른 문서를 보인다. 편집기는 `open`을 받으면 묻지 않고 갈아 끼우므로, 고친 것이 있으면 여기서 새 창으로 보낸다. */
+  function present(file: HostFile): void {
+    if (!dirty) {
+      openFile(file);
+      return;
+    }
+    if (file.key !== null && platform.openWindow(`?open=${encodeURIComponent(file.key)}`)) return;
+    platform.notify("저장하지 않고 고친 것이 있어 열지 않았습니다.", "저장한 뒤에 다시 여십시오.");
+  }
+
   function openFile(file: HostFile, reason: "open" | "reload" = "open"): void {
+    dirty = false;
     current = { key: file.key, name: file.name };
     platform.setTitle(file.name);
     send({ type: "open", path: file.key, name: file.name, bytes: bytesToBase64(file.bytes), reason });
@@ -74,11 +93,19 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
     return error instanceof Error ? error.message : String(error);
   }
 
+  /** 앞선 쓰기 — 브라우저는 늦게 닫힌 쓰기가 남으므로, 겹쳐 쓰면 옛 내용이 새 내용을 덮는다. */
+  let writing: Promise<unknown> = Promise.resolve();
+
   async function doSave(bytes: Uint8Array, autosave: boolean): Promise<void> {
-    if (current.key === null) return; // 편집기가 경로 없는 문서에서는 `saveAs`를 보낸다 — 여기 오면 안 된다.
+    const target = current;
+    const { key } = target;
+    if (key === null) return; // 편집기가 경로 없는 문서에서는 `saveAs`를 보낸다 — 여기 오면 안 된다.
+    const turn = writing.then(() => platform.write(key, bytes));
+    writing = turn.catch(() => undefined);
     try {
-      await platform.write(current.key, bytes);
-      send({ type: "saved", path: current.key, name: current.name });
+      await turn;
+      // 쓰는 동안 다른 문서를 열었으면 답하지 않는다 — 편집기가 앞 문서의 저장을 새 문서의 것으로 읽는다.
+      if (current.key === key) send({ type: "saved", path: key, name: target.name });
     } catch (error) {
       // 자동 저장의 실패도 알린다 — 조용히 삼키면 '저장됐다'고 읽히고, 권한이 풀린 핸들이 바로 그 경우다.
       send({ type: "saveFailed", message: autosave ? `자동 저장: ${fail(error)}` : fail(error) });
@@ -105,7 +132,7 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
       const files = await platform.pickOpen();
       const [first, ...rest] = files;
       if (!first) return; // 취소
-      openFile(first);
+      present(first);
       if (rest.length > 0) {
         platform.notify(
           `${rest.length}개는 열지 않았습니다. 한 창에 한 문서만 엽니다.`,
@@ -140,7 +167,10 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
       case "command":
         switch (message.name) {
           case "new":
-            openFile(emptyDocument);
+            if (!dirty) openFile(emptyDocument);
+            else if (!platform.openWindow("")) {
+              platform.notify("새 창을 열지 못했습니다.", "저장한 뒤에 다시 하십시오.");
+            }
             break;
           case "open":
             void doOpen();
@@ -156,9 +186,11 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
             outputId += 1;
             send({ type: "output", action: "begin", id: outputId });
             break;
-          case "checkForUpdates":
-            platform.notify("설치한 웹 앱은 스스로 새 판을 받습니다.", "창을 닫았다 열면 새 판으로 뜹니다.");
+          case "checkForUpdates": {
+            const notice = platform.updateNotice();
+            platform.notify(notice.message, notice.recovery);
             break;
+          }
           case "menu":
             break; // 메뉴 막대는 껍데기(WPF)의 것이다 — 브라우저 창에는 없다.
         }
@@ -173,7 +205,9 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
           });
         break;
       case "state":
-        platform.setTitle(`${message.dirty ? "• " : ""}${message.name}`);
+        dirty = message.dirty;
+        // 이름 옆의 작은 표시(Windows판의 제목 막대) — EUC-KR은 저장하면 UTF-8이 되므로 알려야 한다.
+        platform.setTitle(`${message.dirty ? "• " : ""}${[message.name, ...message.notes].join(" · ")}`);
         platform.setDirty(message.dirty);
         current = { key: message.path, name: message.name };
         break;
@@ -187,7 +221,15 @@ export function createHost(platform: Platform, send: (message: HostMessage) => v
         platform.openUrl(message.url);
         break;
       case "openPath":
-        platform.notify("브라우저에서는 다른 프로그램으로 파일을 열 수 없습니다.", "파일 앱에서 직접 엽니다.");
+        // 빠른 열기에서 고른 최근 문서는 우리 열쇠로 온다. 그 밖의 경로는 브라우저가 열 수 없다.
+        if (isDocumentKey(message.path)) {
+          void platform
+            .read(message.path)
+            .then(present)
+            .catch((error: unknown) => platform.notify(`열지 못했습니다: ${fail(error)}`, null));
+        } else {
+          platform.notify("브라우저에서는 경로로 파일을 열 수 없습니다.", "파일 앱에서 직접 엽니다.");
+        }
         break;
       case "error":
         platform.notify(message.message, null);

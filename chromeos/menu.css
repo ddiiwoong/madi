@@ -1,0 +1,30 @@
+/* 크롬북판의 메뉴 막대. 색은 편집기의 테마 변수를 그대로 쓴다 — 테마를 바꾸면 함께 바뀐다. */
+#menubar {
+  display: flex; flex: none; gap: 2px; padding: 3px 8px; position: relative; z-index: 40;
+  background: var(--md-background); border-bottom: 1px solid var(--md-rule);
+  font: 13px/1.4 var(--md-font-body); user-select: none;
+}
+#menubar button {
+  font: inherit; color: var(--md-text); background: transparent; border: 0; border-radius: 6px; cursor: default;
+}
+.madi-menu { position: relative; }
+.madi-menu-title { padding: 4px 10px; }
+.madi-menu-title:hover, #menubar .madi-menu-title[aria-expanded="true"] { background: var(--md-tint); }
+.madi-dropdown {
+  position: absolute; top: calc(100% + 2px); left: 0; min-width: 240px; padding: 5px;
+  background: var(--md-background); border: 1px solid var(--md-rule); border-radius: 10px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+.madi-row { position: relative; }
+.madi-submenu { top: -6px; left: calc(100% + 2px); min-width: 180px; }
+#menubar .madi-entry { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px 5px 6px; text-align: left; }
+.madi-entry::before { content: ""; width: 14px; flex: none; text-align: center; }
+.madi-entry[aria-checked="true"]::before { content: "✓"; }
+#menubar .madi-entry:hover, #menubar .madi-entry:focus-visible {
+  background: color-mix(in srgb, var(--md-link) 14%, var(--md-background)); outline: none;
+}
+.madi-label { flex: 1; white-space: nowrap; }
+.madi-keys { color: var(--md-dim); font-size: 12px; white-space: nowrap; }
+.madi-separator { height: 1px; margin: 4px 6px; background: var(--md-rule); }
+
+@media print { #menubar { display: none; } }

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { EditorMessage, HostMessage } from "../../windows/editor/src/bridge.ts";
 import { bytesToBase64 } from "../src/bytes.ts";
 import { createHost, type HostFile, type Platform } from "../src/host.ts";
+import { holdUntilReady } from "../src/ready.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +42,11 @@ function harness(overrides: Partial<Platform> = {}) {
     setDirty: (dirty) => calls.push(`dirty:${String(dirty)}`),
     notify: (message) => calls.push(`notify:${message}`),
     close: () => true,
+    updateNotice: () => ({ message: "새 판 안내", recovery: "방법" }),
+    openWindow: (query) => {
+      calls.push(`window:${query}`);
+      return true;
+    },
     ...overrides,
   };
   const host = createHost(platform, (message) => sent.push(message));
@@ -233,9 +239,128 @@ test("켤 때 설정을 먼저 보내고 문서를 연다 — 순서가 뒤집�
   assert.equal(opened?.type === "open" ? opened.path : "x", null, "빈 문서는 저장할 자리가 없어야 한다");
 });
 
+const edited: EditorMessage = {
+  type: "state", name: "a.md", path: "pwa:/1/a.md", kind: "markdown", dirty: true, conflict: false,
+  source: false, follow: false, outline: false, notes: [],
+};
+
+test("고친 것이 있으면 새로 만들기는 새 창으로 — 여기 글을 덮지 않는다", () => {
+  const { host, sent, calls } = harness();
+  host.handle(edited);
+  host.handle({ type: "command", name: "new" });
+  assert.equal(last(sent, "open"), undefined, "고친 글을 빈 문서로 덮었다");
+  assert.ok(calls.includes("window:"), calls.join(" · "));
+});
+
+test("고친 것이 있으면 연 파일은 새 창으로, 창을 못 열면 열지 않고 말한다", async () => {
+  const picked: HostFile = { key: "pwa:/2/둘.md", name: "둘.md", bytes: new Uint8Array() };
+  const opening = harness({ pickOpen: () => Promise.resolve([picked]) });
+  opening.host.handle(edited);
+  opening.host.handle({ type: "command", name: "open" });
+  await settle();
+  assert.equal(last(opening.sent, "open"), undefined, "고친 글을 덮었다");
+  assert.ok(opening.calls.includes(`window:?open=${encodeURIComponent(picked.key!)}`), opening.calls.join(" · "));
+
+  const blocked = harness({ pickOpen: () => Promise.resolve([picked]), openWindow: () => false });
+  blocked.host.handle(edited);
+  blocked.host.handle({ type: "command", name: "open" });
+  await settle();
+  assert.equal(last(blocked.sent, "open"), undefined);
+  assert.ok(blocked.calls.some((call) => call.startsWith("notify:저장하지 않고")), blocked.calls.join(" · "));
+});
+
+test("빠른 열기에서 고른 최근 문서를 연다", async () => {
+  const { host, sent } = harness();
+  host.handle({ type: "openPath", path: "pwa:/1/a.md" });
+  await settle();
+  const opened = last(sent, "open");
+  assert.equal(opened?.type === "open" ? opened.path : null, "pwa:/1/a.md");
+});
+
 test("브라우저가 할 수 없는 것은 까닭을 말한다", () => {
   const { host, calls } = harness();
   host.handle({ type: "openPath", path: "C:/a.md" });
   host.handle({ type: "command", name: "checkForUpdates" });
   assert.equal(calls.filter((call) => call.startsWith("notify:")).length, 2);
 });
+
+test("편집기가 준비되기 전에 보낸 것은 버리지 않고 차례대로 보낸다", () => {
+  const got: string[] = [];
+  const outbox = holdUntilReady<string>((message) => got.push(message));
+  outbox.send("settings");
+  outbox.send("open");
+  assert.deepEqual(got, [], "듣는 쪽이 없는데 보냈다 — 사라진다");
+  outbox.ready();
+  outbox.send("run");
+  outbox.ready(); // 두 번 알려도 다시 보내지 않는다.
+  assert.deepEqual(got, ["settings", "open", "run"]);
+});
+
+test("겹친 저장은 차례대로 쓴다 — 늦게 닫힌 쓰기가 남으므로 겹치면 옛 내용이 이긴다", async () => {
+  const log: string[] = [];
+  const finish: (() => void)[] = [];
+  const { host, opened } = harness({
+    write: (_key, bytes) => {
+      log.push(`시작 ${bytes[0]}`);
+      return new Promise<void>((resolve) => finish.push(() => {
+        log.push(`끝 ${bytes[0]}`);
+        resolve();
+      }));
+    },
+  });
+  host.openFile(opened);
+  host.handle({ type: "save", bytes: bytesToBase64(new Uint8Array([1])), autosave: true });
+  host.handle({ type: "save", bytes: bytesToBase64(new Uint8Array([2])), autosave: false });
+  await settle();
+  assert.deepEqual(log, ["시작 1"]);
+  finish[0]?.();
+  await settle();
+  finish[1]?.();
+  await settle();
+  assert.deepEqual(log, ["시작 1", "끝 1", "시작 2", "끝 2"]);
+});
+
+test("앞 쓰기가 실패해도 다음 저장은 쓴다", async () => {
+  let calls = 0;
+  const { host, sent, opened } = harness({
+    write: () => (++calls === 1 ? Promise.reject(new Error("권한 없음")) : Promise.resolve()),
+  });
+  host.openFile(opened);
+  host.handle({ type: "save", bytes: "", autosave: true });
+  host.handle({ type: "save", bytes: "", autosave: false });
+  await settle();
+  await settle();
+  assert.equal(calls, 2);
+  assert.ok(last(sent, "saveFailed"));
+  assert.ok(last(sent, "saved"));
+});
+
+test("쓰는 동안 다른 문서를 열었으면 saved로 답하지 않는다 — 새 문서가 앞 파일의 자리를 갖게 된다", async () => {
+  let done = (): void => {};
+  const { host, sent, opened } = harness({ write: () => new Promise<void>((resolve) => (done = resolve)) });
+  host.openFile(opened);
+  host.handle({ type: "save", bytes: "", autosave: false });
+  await settle();
+  host.openFile({ key: "pwa:/2/b.md", name: "b.md", bytes: new Uint8Array() });
+  done();
+  await settle();
+  assert.equal(last(sent, "saved"), undefined);
+});
+
+test("상태의 작은 표시(EUC-KR 등)를 제목에 붙인다", () => {
+  const { host, calls } = harness();
+  host.handle({
+    type: "state",
+    name: "옛글.txt",
+    path: "pwa:/3/옛글.txt",
+    kind: "text",
+    dirty: false,
+    conflict: false,
+    source: true,
+    follow: false,
+    outline: false,
+    notes: ["EUC-KR(저장하면 UTF-8)"],
+  });
+  assert.ok(calls.includes("title:옛글.txt · EUC-KR(저장하면 UTF-8)"), calls.join(" · "));
+});
+

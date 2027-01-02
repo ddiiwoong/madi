@@ -67,7 +67,13 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 if (!html.includes(csp)) throw new Error("index.html의 CSP가 예상과 다르다 — 고치기 전에 확인이 필요하다");
 html = html.replace(csp, `${csp}; worker-src 'self'; connect-src 'self'; manifest-src 'self'`);
 
+// 메뉴 막대의 모양 — 편집기의 style.css 뒤에 싣는다.
+const styleTag = '<link rel="stylesheet" href="style.css">';
+if (html.split(styleTag).length !== 2) throw new Error("index.html에서 스타일 태그를 하나만 찾지 못했다");
+html = html.replace(styleTag, `${styleTag}\n<link rel="stylesheet" href="menu.css">`);
+
 await writeFile(htmlPath, html);
+await cp(path.join(root, "menu.css"), path.join(dist, "menu.css"));
 
 // 4. 매니페스트 · 아이콘.
 await cp(path.join(root, "manifest.webmanifest"), path.join(dist, "manifest.webmanifest"));
@@ -83,6 +89,7 @@ const shell = [
   "./",
   "index.html",
   "style.css",
+  "menu.css",
   "main.js",
   "host.js",
   "manifest.webmanifest",
@@ -117,3 +124,35 @@ const size = (await readFile(path.join(dist, "host.js"))).length;
 console.log(
   `dist/host.js ${(size / 1024).toFixed(1)} KB · 껍데기 파일 ${shell.length}개(미리 받음) · 판 ${version}`,
 );
+
+// 7. 확장 프로그램 판 — 서버 없이 크롬북에 **폴더째** 설치한다(압축해제된 확장 프로그램). 웹 앱 전용 파일(서비스 워커 ·
+// 웹 매니페스트)과 1단계에서 쓰지 않는 번역 엔진, 소스 맵은 뺀다.
+const extension = path.join(root, "dist-extension");
+await rm(extension, { recursive: true, force: true });
+await cp(dist, extension, {
+  recursive: true,
+  filter: (source) =>
+    !["sw.js", "manifest.webmanifest", "bergamot"].includes(path.basename(source)) && !source.endsWith(".map"),
+});
+
+const webOnly = ['<link rel="manifest" href="manifest.webmanifest">\n', "; manifest-src 'self'"];
+let page = await readFile(path.join(extension, "index.html"), "utf8");
+for (const text of webOnly) {
+  if (!page.includes(text)) throw new Error(`index.html에 지울 것이 없다: ${text.trim()}`);
+  page = page.replace(text, "");
+}
+await writeFile(path.join(extension, "index.html"), page);
+
+// 판 번호는 Windows판의 것을 따른다 — 편집기가 같다.
+const project = await readFile(path.join(repo, "windows", "Madi.Windows", "Madi.Windows.csproj"), "utf8");
+const appVersion = project.match(/<Version>(\d+(?:\.\d+){0,3})<\/Version>/)?.[1];
+if (!appVersion) throw new Error("Madi.Windows.csproj에서 판 번호를 읽지 못했다");
+const extensionManifest = JSON.parse(await readFile(path.join(root, "extension", "manifest.json"), "utf8"));
+extensionManifest.version = appVersion;
+await writeFile(path.join(extension, "manifest.json"), `${JSON.stringify(extensionManifest, null, 2)}\n`);
+await cp(path.join(root, "extension", "background.js"), path.join(extension, "background.js"));
+
+// `_`로 시작하는 이름이 하나라도 있으면 Chrome이 폴더를 불러오지 않는다.
+const reserved = (await readdir(extension, { recursive: true })).filter((name) => path.basename(name).startsWith("_"));
+if (reserved.length > 0) throw new Error(`확장에 넣을 수 없는 이름: ${reserved.join(", ")}`);
+console.log(`dist-extension/ · 판 ${appVersion}`);

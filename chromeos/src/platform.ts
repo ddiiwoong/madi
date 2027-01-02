@@ -6,6 +6,7 @@
 import type { EditorMessage, HostMessage } from "../../windows/editor/src/bridge.ts";
 import type { Platform } from "./host.ts";
 import * as files from "./files.ts";
+import { holdUntilReady } from "./ready.ts";
 
 export interface Bridge {
   /** 껍데기 → 편집기. */
@@ -17,10 +18,16 @@ export function installBridge(
   dropped: (id: number, files: File[]) => void,
 ): Bridge {
   const listeners = new Set<(event: MessageEvent) => void>();
+  const outbox = holdUntilReady<HostMessage>((message) => {
+    // 편집기의 리스너가 하나이지만, 부르는 중에 늘어나도 안전하게 복사본으로 돈다.
+    for (const listener of [...listeners]) listener(new MessageEvent("message", { data: message }));
+  });
   window.chrome = {
     webview: {
       postMessage(message: unknown) {
-        receive(message as EditorMessage);
+        const received = message as EditorMessage;
+        if (received.type === "ready") outbox.ready();
+        receive(received);
       },
       // 끌어다 놓은 파일 — WebView2는 경로를 주지만 브라우저는 `File`을 준다. 바이트는 여기서 읽는다.
       postMessageWithAdditionalObjects(message: unknown, objects: ArrayLike<unknown>) {
@@ -33,10 +40,7 @@ export function installBridge(
     },
   };
   return {
-    send(message) {
-      // 편집기의 리스너가 하나이지만, 부르는 중에 늘어나도 안전하게 복사본으로 돈다.
-      for (const listener of [...listeners]) listener(new MessageEvent("message", { data: message }));
-    },
+    send: (message) => outbox.send(message),
   };
 }
 
@@ -66,13 +70,14 @@ export function browserPlatform(): BrowserPlatform {
       return Promise.resolve();
     },
     readSettings() {
-      const stored = localStorage.getItem(settingsKey);
-      if (stored === null) return {};
+      let stored: unknown = {};
       try {
-        return JSON.parse(stored) as unknown;
+        stored = JSON.parse(localStorage.getItem(settingsKey) ?? "{}");
       } catch {
-        return {}; // 망가진 값 — 기본값으로 간다(편집기가 `normalizeSettings`로 채운다).
+        // 망가진 값 — 기본값으로 간다(편집기가 `normalizeSettings`로 채운다).
       }
+      // 크롬북판은 메뉴 막대를 늘 보인다 — 편집기는 이 값이 켜져 있어야 Alt · Alt+글자를 껍데기에 알린다.
+      return { ...(typeof stored === "object" && stored !== null ? stored : {}), showsMenuBar: true };
     },
     writeSettings(settings) {
       try {
@@ -88,6 +93,19 @@ export function browserPlatform(): BrowserPlatform {
       dirty = value;
     },
     dirty: () => dirty,
+    openWindow(query) {
+      // 같은 출처의 창이라 `noopener`를 쓰지 않는다 — 쓰면 열렸는지 알 수 없다.
+      const url = new URL(window.location.pathname + query, window.location.href);
+      return window.open(url.href, "_blank", "popup,width=1100,height=800") !== null;
+    },
+    updateNotice() {
+      return window.location.protocol === "chrome-extension:"
+        ? {
+            message: "직접 설치한 판은 스스로 새 판을 받지 않습니다.",
+            recovery: "폴더를 새 묶음으로 바꾼 뒤 확장 프로그램 화면에서 새로고침합니다.",
+          }
+        : { message: "설치한 웹 앱은 스스로 새 판을 받습니다.", recovery: "창을 닫았다 열면 새 판으로 뜹니다." };
+    },
     notify(message, recovery) {
       // 껍데기의 알림창 자리 — 브라우저에는 그 창이 없으므로 편집기의 토스트로 되돌려 보낸다.
       const text = recovery === null ? message : `${message} ${recovery}`;

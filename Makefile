@@ -194,6 +194,9 @@ EDITOR_BIN := windows/editor/node_modules/.bin
 chromeos:
 	@test -d windows/editor/node_modules || { echo "먼저 windows/editor에서 npm install을 돌리세요"; exit 1; }
 	@node chromeos/build.mjs
+	@mkdir -p $(BUILD) && rm -f $(BUILD)/madi-chromeos.zip
+	@cd chromeos/dist-extension && zip -qr ../../$(BUILD)/madi-chromeos.zip .
+	@echo "확장 프로그램 묶음: $(BUILD)/madi-chromeos.zip"
 
 # 형 검사가 규약까지 본다 — 껍데기가 편집기의 타입(`bridge.ts`)을 그대로 쓰므로, 편집기 쪽 메시지가 바뀌면 여기서 빨개진다.
 .PHONY: chromeos-test
@@ -202,7 +205,7 @@ chromeos-test:
 	@node --test "chromeos/test/**/*.test.ts"
 
 clean:
-	rm -rf $(BUILD) $(PROJECT) chromeos/dist
+	rm -rf $(BUILD) $(PROJECT) chromeos/dist chromeos/dist-extension
 
 open-log:
 	@tail -40 $(BUILD)/build.log

@@ -2048,7 +2048,13 @@ Swift on Windows에서 그대로 컴파일될 것으로 **예상**된다(확인 
 되는 것: 편집기 전부(라이브 프리뷰·표·문법 색·Mermaid·KaTeX·테마·한글 입력), 열기·저장·다른
 이름으로 저장·다시 읽기(File System Access), 파일 앱에서 두 번 눌러 열기(`file_handlers`),
 최근 문서(핸들을 IndexedDB에), 오프라인(서비스 워커), 끌어다 놓기, `web+madi://` 링크,
-인쇄 창으로 PDF. `make chromeos` · `make chromeos-test`(시험 26개 + 형 검사).
+인쇄 창으로 PDF. `make chromeos` · `make chromeos-test`(시험 37개 + 형 검사). 서버 없이 설치하는
+확장 프로그램 판(`chromeos/dist-extension/`, `.build/madi-chromeos.zip`)도 같이 나온다 — 설치 순서는
+`chromeos/README.md`.
+
+- [ ] **크롬북 실기 확인.** 파일 앱 연결(`file_handlers`), 열기 · 저장 창, 단축키는 크롬북에서만 볼 수 있다.
+- [ ] **Google Drive 저장.** 설계는 `docs/chromeos-drive-design.md`. 0단계(실기 확인) → 다른 기기의 변경 덮지 않기 →
+      저장 자리 기억 → 작업 폴더(그림).
 
 - [ ] **문서 옆의 그림.** 1단계의 가장 큰 구멍이다. 파일 핸들에서 부모 폴더로 거슬러 갈 수
       없어 `![](img/a.png)`를 그리지 못한다. `showDirectoryPicker()`로 폴더를 받는 설계로

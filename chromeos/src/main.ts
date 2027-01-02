@@ -4,19 +4,34 @@
 import { createHost } from "./host.ts";
 import { browserPlatform, installBridge } from "./platform.ts";
 import { fileFromHandle, supported } from "./files.ts";
+import { isDocumentKey } from "./keys.ts";
+import { watchLaunches, type LaunchQueue } from "./launch.ts";
+import { installMenuBar } from "./menu.ts";
 import { parseMadiUrl } from "./url.ts";
 
-interface LaunchParams {
-  files: FileSystemFileHandle[];
-}
-
-interface LaunchQueue {
-  setConsumer(consumer: (params: LaunchParams) => void): void;
-}
-
 const platform = browserPlatform();
+const menuBar = installMenuBar(platform.readSettings(), (command, arg) => host.run(command, arg));
+/**
+ * '따라 보기'(`.log`)는 읽기 전용이라 글이 초점을 받지 못하고, 그러면 편집기의 단축키가 하나도 듣지 않는다(`Ctrl+O`도,
+ * 끄는 `Ctrl+Alt+L`도). 초점을 받을 수 있게만 해 둔다 — 여전히 고칠 수는 없다.
+ */
+function keepShortcuts(follow: boolean): void {
+  const content = document.querySelector<HTMLElement>(".cm-content");
+  if (!content) return;
+  if (!follow) {
+    content.removeAttribute("tabindex");
+    return;
+  }
+  content.tabIndex = 0;
+  if (document.activeElement === document.body) content.focus({ preventScroll: true });
+}
+
 const bridge = installBridge(
-  (message) => host.handle(message),
+  (message) => {
+    if (message.type === "state") keepShortcuts(message.follow);
+    menuBar.observe(message);
+    host.handle(message);
+  },
   (id, dropped) => void droppedFiles(id, dropped),
 );
 const host = createHost(platform, (message) => bridge.send(message));
@@ -46,26 +61,30 @@ async function droppedFiles(id: number, dropped: File[]): Promise<void> {
 
 /** 파일 앱에서 연 파일(파일 연결) — 창이 뜨기 전에 큐에 들어와 있을 수 있어 가장 먼저 건다. */
 function launchedFile(): Promise<{ key: string; name: string; bytes: Uint8Array } | null> {
-  const queue = (window as unknown as { launchQueue?: LaunchQueue }).launchQueue;
-  if (!queue) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    let settled = false;
-    queue.setConsumer((params) => {
-      const [handle] = params.files;
-      if (!handle || settled) return;
-      settled = true;
-      void fileFromHandle(handle)
-        .then(resolve)
-        .catch(() => resolve(null));
-    });
-    // 큐가 비어 있으면 소비자는 불리지 않는다 — 기다리지 않고 빈 문서로 간다.
-    window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve(null);
+  return watchLaunches(
+    (window as unknown as { launchQueue?: LaunchQueue }).launchQueue,
+    fileFromHandle,
+    (file) => {
+      if (platform.dirty()) {
+        platform.notify("저장하지 않고 고친 것이 있어 열지 않았습니다.", "저장한 뒤에 다시 여십시오.");
+      } else {
+        host.openFile(file);
       }
-    }, 150);
-  });
+    },
+    (error) => platform.notify(`열지 못했습니다: ${error instanceof Error ? error.message : String(error)}`, null),
+  );
+}
+
+/** 다른 창이 '이 문서를 새 창에서 열어라'고 한 것(`?open=<열쇠>`). */
+async function requestedFile(): Promise<{ key: string; name: string; bytes: Uint8Array } | null> {
+  const key = new URLSearchParams(window.location.search).get("open");
+  if (!isDocumentKey(key)) return null;
+  try {
+    return await platform.read(key) as { key: string; name: string; bytes: Uint8Array };
+  } catch (error) {
+    platform.notify(`열지 못했습니다: ${error instanceof Error ? error.message : String(error)}`, null);
+    return null;
+  }
 }
 
 function applyLink(raw: string): void {
@@ -91,7 +110,7 @@ async function boot(): Promise<void> {
       "Chrome 또는 Edge에서 엽니다(ChromeOS의 Chrome은 됩니다).",
     );
   }
-  await host.start(await launchedFile());
+  await host.start((await launchedFile()) ?? (await requestedFile()));
 
   const link = new URLSearchParams(window.location.search).get("madi");
   if (link !== null) applyLink(link);
@@ -103,7 +122,8 @@ async function boot(): Promise<void> {
   });
 
   // 오프라인으로도 뜨게(설치한 앱은 네트워크 없이 열려야 한다). 실패해도 앱은 그대로 돈다.
-  if ("serviceWorker" in navigator) {
+  // 확장 프로그램으로 설치한 판은 파일이 이미 기기에 있다 — 등록할 것이 없다.
+  if (window.location.protocol !== "chrome-extension:" && "serviceWorker" in navigator) {
     void navigator.serviceWorker.register("sw.js").catch(() => undefined);
   }
 }
